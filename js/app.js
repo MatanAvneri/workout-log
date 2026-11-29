@@ -103,8 +103,8 @@ function act(a, d) {
       // first log of a set with no weight of its own: it carries on from the set before (drop sets)
       if (d.n !== "" && e.today[i] == null && e.todayWs[i] == null && i > 0) e.todayWs[i] = e.todayWs[i - 1];
       e.today[i] = d.n === "" ? null : +d.n;
-      if (d.n === "") e.todayWs[i] = null; // Clear also drops that set's own weight
-      if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayW = null; }
+      if (d.n === "") { e.todayWs[i] = null; e.todayNotes[i] = null; } // Clear also drops that set's own weight and note
+      if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
       else if (e.todayW == null) e.todayW = e.weight;
       // move on to the next empty set, wrapping round
       let next = -1;
@@ -259,7 +259,10 @@ document.addEventListener("click", (ev) => {
 });
 document.addEventListener("input", (ev) => { // notes save while typing, so leaving the app mid-word keeps them
   const t = ev.target, e = t.dataset.note != null && findEx(t.dataset.note);
-  if (e) { e.todayNote = t.value; touch(); }
+  if (!e) return;
+  while (e.todayNotes.length <= +t.dataset.i) e.todayNotes.push(null);
+  e.todayNotes[+t.dataset.i] = t.value.trim() || null;
+  touch();
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target;

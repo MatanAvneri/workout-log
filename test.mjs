@@ -122,9 +122,9 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   const w = s.workouts[0], e = w.exercises[0];
   assert.deepEqual(e.machines, ["Cable", "Seated"]);
   assert.equal(machineOf(e), null);
-  e.todayM = "Seated"; e.todayNote = "seat\tat 4\n"; e.today = [12, 12];
+  e.todayM = "Seated"; e.todayNotes = [null, "seat\tat 4\n"]; e.today = [12, 12];
   finish(s, w);
-  assert.deepEqual([e.last.m, e.last.note], ["Seated", "seat at 4"]);
+  assert.deepEqual([e.last.m, e.last.notes], ["Seated", [null, "seat at 4"]]);
   assert.equal(machineOf(e), "Seated"); // last machine is the default next time
   e.todayM = "Cable"; e.today = [9, 9]; finish(s, w);
   e.todayM = "Seated";
@@ -132,7 +132,8 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   const text = historyText(s);
   assert.match(text.split("\n")[0], /Machine\tNote$/);
   const back = parseHistory(text); // same day + workout: both sessions come back as one
-  assert.deepEqual([back[0].items[1].m, back[0].items[1].note], ["Seated", "seat at 4"]);
-  assert.equal(normState(JSON.parse(JSON.stringify(s))).sessions[1].items[0].note, "seat at 4");
+  assert.match(text, /\tSeated\t2: seat at 4$/m);
+  assert.deepEqual([back[0].items[1].m, back[0].items[1].notes], ["Seated", [null, "seat at 4"]]);
+  assert.deepEqual(normState(JSON.parse(JSON.stringify(s))).sessions[1].items[0].notes, [null, "seat at 4"]);
 }
 console.log("ok");

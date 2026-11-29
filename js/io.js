@@ -1,5 +1,5 @@
 // Import and export as text. Pure: no DOM, no storage. Checked by test.mjs.
-import { normEx, normState, uid, repsText, extras } from "./model.js";
+import { normEx, normState, uid, repsText, extras, notesText } from "./model.js";
 
 /** One exercise per line: `Name<TAB>Weight<TAB>3 × 10-12`, optional [WARM-UP] / [OPTIONAL] prefix. */
 export function parseTable(text) {
@@ -55,7 +55,9 @@ export function parseHistory(text) {
     if (!r.length) continue;
     const key = d + "\t" + name;
     if (!by.has(key)) by.set(key, { d, name: name || "Workout", items: [] });
-    by.get(key).items.push({ n, w: w || "", r, ...(ws.some(Boolean) ? { ws } : {}), ...extras({ m, note }) });
+    const notes = r.map(() => null); // "2: felt easy | 3: grip" -> a note per set
+    for (const part of (note || "").split(" | ")) { const k = part.match(/^(\d+):\s*(.+)$/); if (k && +k[1] <= r.length) notes[k[1] - 1] = k[2]; }
+    by.get(key).items.push({ n, w: w || "", r, ...(ws.some(Boolean) ? { ws } : {}), ...extras({ m, notes }) });
   }
   return by.size ? [...by.values()] : null;
 }
@@ -128,6 +130,6 @@ export function tableText(w) {
 /** Every finished session as tab-separated text. */
 export function historyText(state, sessions = state.sessions) {
   const rows = ["Date\tWorkout\tExercise\tWeight\tReps\tMachine\tNote"];
-  for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws), it.m || "", it.note || ""].join("\t"));
+  for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws), it.m || "", notesText(it.notes)].join("\t"));
   return rows.join("\n");
 }

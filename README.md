@@ -29,7 +29,7 @@ Data lives only on the phone. Manage → Save backup file writes a JSON file wit
 - **One table**, one exercise per line, tab-separated: `Name<TAB>Weight<TAB>3 × 10-12`. Prefix a name with `[WARM-UP]` or `[OPTIONAL]` to tag it.
 - **A whole plan** with `DAY 1 — NAME` style headings: one workout per day. A day whose name already exists is updated and keeps its history.
 - **A JSON backup** saved by the app.
-- **Copied history**, the tab-separated text from History → Copy all history, or Copy next to one session. Machine and note are the last two columns; older copies without them still import. Its sessions are added; ones already present are skipped.
+- **Copied history**, the tab-separated text from History → Copy all history, or Copy next to one session. Machine and notes (`2: text | 3: text`) are the last two columns; older copies without them still import. Its sessions are added; ones already present are skipped.
 
 ### Example
 
@@ -72,7 +72,7 @@ Tap an exercise's name to edit it. For today only you can:
 - **Swap for today**: skip it and put another exercise in its place. If an exercise with that name exists in any workout, its last result and weight carry over.
 - **Add an exercise** with "Only for today's session" ticked.
 
-Tapping a set also shows a **note** field for that exercise; it is saved with the session and shown as a hint next time.
+Tapping a set also shows a **note** field for that set (a ✎ marks sets with a note). Notes are saved with the session, and next time the same set's note shows as a hint.
 
 An exercise can list **machines** (Machines in its edit sheet, comma-separated). They show as chips on the card: pick one per session, and the last one used is picked by default. "Last time" then follows the session on that machine.
 
