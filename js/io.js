@@ -1,5 +1,5 @@
 // Import and export as text. Pure: no DOM, no storage. Checked by test.mjs.
-import { normEx, normState, uid, repsText } from "./model.js";
+import { normEx, normState, uid, repsText, extras } from "./model.js";
 
 /** One exercise per line: `Name<TAB>Weight<TAB>3 × 10-12`, optional [WARM-UP] / [OPTIONAL] prefix. */
 export function parseTable(text) {
@@ -45,7 +45,7 @@ export function parsePlan(text) {
 export function parseHistory(text) {
   const by = new Map(); // ponytail: two sessions of the same workout on one day merge into one; add a session id column if that matters
   for (const line of String(text || "").split(/\r?\n/)) {
-    const [d, name, n, w, reps] = line.split("\t").map((s) => s.trim());
+    const [d, name, n, w, reps, m, note] = line.split("\t").map((s) => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "") || !n || !reps) continue; // also skips the header row
     const r = [], ws = [];
     for (const part of reps.split(",")) {
@@ -55,7 +55,7 @@ export function parseHistory(text) {
     if (!r.length) continue;
     const key = d + "\t" + name;
     if (!by.has(key)) by.set(key, { d, name: name || "Workout", items: [] });
-    by.get(key).items.push({ n, w: w || "", r, ...(ws.some(Boolean) ? { ws } : {}) });
+    by.get(key).items.push({ n, w: w || "", r, ...(ws.some(Boolean) ? { ws } : {}), ...extras({ m, note }) });
   }
   return by.size ? [...by.values()] : null;
 }
@@ -74,7 +74,7 @@ export function mergeHistory(state, sessions) {
     for (const it of x.items) {
       const e = w?.exercises.find((e) => e.name.toLowerCase() === it.n.toLowerCase());
       if (!e) continue;
-      e.log = [...e.log, { d: x.d, w: it.w, r: it.r, ...(it.ws ? { ws: it.ws } : {}) }].sort(newestFirst).slice(0, 20);
+      e.log = [...e.log, { d: x.d, w: it.w, r: it.r, ...(it.ws ? { ws: it.ws } : {}), ...extras(it) }].sort(newestFirst).slice(0, 20);
       e.last = e.log[0];
     }
   }
@@ -100,7 +100,7 @@ export function parseImport(text) {
 export function keepHistory(fresh, old) {
   for (const x of fresh) {
     const o = old.find((o) => o.name.toLowerCase() === x.name.toLowerCase());
-    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; }
+    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; x.machines = o.machines; }
   }
 }
 
@@ -127,7 +127,7 @@ export function tableText(w) {
 
 /** Every finished session as tab-separated text. */
 export function historyText(state, sessions = state.sessions) {
-  const rows = ["Date\tWorkout\tExercise\tWeight\tReps"];
-  for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws)].join("\t"));
+  const rows = ["Date\tWorkout\tExercise\tWeight\tReps\tMachine\tNote"];
+  for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws), it.m || "", it.note || ""].join("\t"));
   return rows.join("\n");
 }

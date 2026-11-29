@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, tableText, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -114,5 +114,25 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.equal(w.exercises.length, 1);
   assert.equal(row.skip, false);
   assert.deepEqual(row.today, []);
+}
+
+// machines and notes: saved with the session, round-trip through copied history, hint follows the machine
+{
+  const s = normState({ v: 1, workouts: [{ name: "Heavy", exercises: [{ name: "Row", weight: "40", sets: 2, min: 8, max: 12, machines: "Cable, Seated ,Cable" }] }], sessions: [] });
+  const w = s.workouts[0], e = w.exercises[0];
+  assert.deepEqual(e.machines, ["Cable", "Seated"]);
+  assert.equal(machineOf(e), null);
+  e.todayM = "Seated"; e.todayNote = "seat\tat 4\n"; e.today = [12, 12];
+  finish(s, w);
+  assert.deepEqual([e.last.m, e.last.note], ["Seated", "seat at 4"]);
+  assert.equal(machineOf(e), "Seated"); // last machine is the default next time
+  e.todayM = "Cable"; e.today = [9, 9]; finish(s, w);
+  e.todayM = "Seated";
+  assert.match(hint(e).text, /^Last time on Seated: 12, 12/);
+  const text = historyText(s);
+  assert.match(text.split("\n")[0], /Machine\tNote$/);
+  const back = parseHistory(text); // same day + workout: both sessions come back as one
+  assert.deepEqual([back[0].items[1].m, back[0].items[1].note], ["Seated", "seat at 4"]);
+  assert.equal(normState(JSON.parse(JSON.stringify(s))).sessions[1].items[0].note, "seat at 4");
 }
 console.log("ok");
