@@ -1,6 +1,6 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
 import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
-import { parseImport, mergePlan, mergeHistory, keepHistory, historyText } from "./io.js";
+import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
 
 const KEY = "workout-log"; // the only place data lives: this phone's localStorage
@@ -64,7 +64,7 @@ function copy(text, done, fallback) {
 function act(a, d) {
   const w = cur(), s = ui.sheet;
   let e = d.id ? findEx(d.id) : null;
-  if (!["delex", "delw", "imprep"].includes(a)) ui.confirm = null;
+  if (!["delex", "delw", "imprep", "impall"].includes(a)) ui.confirm = null;
 
   switch (a) {
     case "day": state.active = d.id; ui.pick = null; changed(); scrollTo(0, 0); break;
@@ -221,6 +221,23 @@ function act(a, d) {
       })();
       break;
 
+    case "copyall":
+      copy(planText(state), "All workouts copied", () => toast("Copying isn’t allowed here. Use Save backup file."));
+      break;
+    case "impall": {
+      const raw = val("imp"), imp = parseImport(raw);
+      const plan = imp?.plan || (imp?.exercises && [{ name: "Workout 1", exercises: imp.exercises }])
+        || imp?.backup?.workouts.map((x) => ({ name: x.name, exercises: x.exercises }));
+      if (!plan) { toast(imp?.history ? "That’s history. Use Add as new workout to add it." : "Nothing to import. Paste your plan with its DAY headings."); break; }
+      if (ui.confirm !== "impall") { ui.confirm = "impall"; render(); $("imp").value = raw; break; }
+      ui.confirm = null;
+      replacePlan(state, plan);
+      ui.sheet = null;
+      ui.pick = null;
+      changed();
+      toast("Replaced with " + plan.length + " workout" + (plan.length === 1 ? "" : "s") + "; history kept");
+      break;
+    }
     case "impnew": case "imprep": {
       const raw = val("imp"), imp = parseImport(raw);
       if (!imp) { toast("Nothing to import. Paste a table with one exercise per line."); break; }

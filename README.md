@@ -24,6 +24,11 @@ Safari and the home-screen app keep separate storage, so import inside the home-
 
 Data lives only on the phone. Manage → Save backup file writes a JSON file with every workout and its history; importing that file with "Replace this workout" restores everything.
 
+## All workouts at once
+
+- **Copy all workouts** (Manage) copies every workout as one plan with `DAY 1 — Name` headings, ready to edit in Notes.
+- **Replace all workouts** (Manage → Import) swaps every workout for the pasted plan (a backup file or one table also work). History stays: past sessions are untouched, and an exercise keeps its past results when one with the same name existed, preferably in the workout of the same name. It asks for a second tap first.
+
 ## Import formats
 
 - **One table**, one exercise per line, tab-separated: `Name<TAB>Weight<TAB>3 × 10-12`. Prefix a name with `[WARM-UP]` or `[OPTIONAL]` to tag it. An optional fourth column lists machines, comma-separated: `Row<TAB>40<TAB>3 × 8-12<TAB>Cable, Seated row`.

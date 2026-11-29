@@ -1,7 +1,7 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
 import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./js/model.js";
-import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, historyText, parseHistory, mergeHistory } from "./js/io.js";
+import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
 assert.equal(num("20 / 40"), null);
@@ -147,5 +147,25 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   const old = [normEx({ name: "Curl", machines: "Cable" })];
   keepHistory(ex, old);
   assert.deepEqual(ex[2].machines, ["Cable"]); // kept when the import lists none
+}
+
+// Copy all workouts -> Replace all workouts: same workouts back, history kept
+{
+  const s = normState({ v: 1, workouts: [
+    { id: "a", name: "Upper A", exercises: [{ name: "Row", weight: "40", sets: 3, min: 8, max: 12, machines: "Cable", last: { d: "2026-03-02", w: "40", r: [12, 12, 12] } }] },
+    { id: "b", name: "Legs", exercises: [{ name: "Squat", weight: "60", sets: 3, min: 6, max: 8, last: { d: "2026-03-04", w: "60", r: [8, 7, 6] } }] },
+  ], sessions: [{ d: "2026-03-04", name: "Legs", items: [{ n: "Squat", w: "60", r: [8, 7, 6] }] }] });
+  const text = planText(s);
+  assert.match(text, /^DAY 1 — Upper A\nRow\t40\t3 × 8-12\tCable\n\nDAY 2 — Legs\n/);
+  const plan = parseImport(text).plan;
+  assert.deepEqual(plan.map((p) => p.name), ["Upper A", "Legs"]); // names keep their case
+  // new plan: days renamed and reordered, Row moved to another day
+  replacePlan(s, parseImport("DAY 1 — PUSH\nBench Press\t50\t3 × 8-10\nDAY 2 — Legs\nSquat\t62.5\t3 × 6-8\nRow\t40\t3 × 8-12").plan);
+  assert.deepEqual(s.workouts.map((w) => w.name), ["Push", "Legs"]);
+  assert.equal(s.workouts[1].id, "b"); // same name keeps its id
+  const [squat, row] = s.workouts[1].exercises;
+  assert.deepEqual([squat.weight, squat.last.r, row.last.r, row.machines], ["62.5", [8, 7, 6], [12, 12, 12], ["Cable"]]);
+  assert.equal(s.sessions.length, 1);
+  assert.equal(s.active, s.workouts[0].id);
 }
 console.log("ok");

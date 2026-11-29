@@ -145,7 +145,9 @@ function manageHTML(w, ui) {
     <h3>Export</h3>
     <textarea id="exp" readonly>${esc(tableText(w))}</textarea>
     <div class="row"><button class="btn" data-a="copy">Copy table</button><button class="btn" data-a="file">Save backup file</button></div>
-    <p class="note">The table pastes straight into Notes. The backup file holds every workout with its history.</p>`;
+    <p class="note">The table pastes straight into Notes. The backup file holds every workout with its history.</p>
+    <div class="row"><button class="btn" data-a="copyall">Copy all workouts</button></div>
+    <p class="note">Every workout as one plan with DAY headings, for Replace all workouts.</p>`;
   h += `
     <h3>Import</h3>
     <textarea id="imp" placeholder="Paste one table, your whole plan with its DAY 1, DAY 2 headings, or copied history"></textarea>
@@ -153,8 +155,9 @@ function manageHTML(w, ui) {
     <div class="row">
       <button class="btn solid" data-a="impnew">Add as new workout</button>
       ${w ? `<button class="btn" data-a="imprep">${ui.confirm === "imprep" ? "Tap again to replace" : "Replace this workout"}</button>` : ""}
+      ${w ? `<button class="btn" data-a="impall">${ui.confirm === "impall" ? "Tap again to replace all" : "Replace all workouts"}</button>` : ""}
     </div>
-    <p class="note">A whole plan with DAY headings becomes one workout per day; a day whose name already exists is updated and keeps its history. A backup file replaces every workout. History copied from the History sheet is added to your sessions with either button; sessions already here are skipped.</p>`;
+    <p class="note">A whole plan with DAY headings becomes one workout per day; a day whose name already exists is updated and keeps its history. A backup file replaces every workout. History copied from the History sheet is added to your sessions with Add or Replace this workout; sessions already here are skipped. Replace all workouts swaps every workout for the pasted plan and keeps your history: exercises with the same name keep their past sessions.</p>`;
   if (w) h += `<div class="row"><button class="btn danger" data-a="delw">${ui.confirm === "delw" ? `Tap again to delete “${esc(w.name)}”` : "Delete this workout"}</button></div>`;
   h += `
     <h3>App</h3>
