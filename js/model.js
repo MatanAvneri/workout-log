@@ -5,13 +5,30 @@ const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const str = (x) => (x == null || x === "" ? null : String(x));
 /** Per-set weights are stored only when at least one set differs from the exercise weight. */
 const withWs = (ws) => (Array.isArray(ws) && ws.some((x) => str(x) != null) ? { ws: ws.map(str) } : {});
+/** A one-line text field: tabs and line breaks would break the copied history. */
+const line1 = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
+/** Machine and per-set notes of a saved set list, only when present. */
+export const extras = (x) => {
+  const notes = Array.isArray(x?.notes) ? x.notes.map((n) => line1(n) || null) : [];
+  return { ...(line1(x?.m) ? { m: line1(x.m) } : {}), ...(notes.some(Boolean) ? { notes } : {}) };
+};
+/** ["", "felt easy"] -> "2: felt easy", the Note column of copied history. */
+export const notesText = (notes) => (notes || []).map((n, i) => (n ? i + 1 + ": " + n : "")).filter(Boolean).join(" | ");
+/** Machine for today: the one picked, else the one used last time if it is still on the list. "" = none picked. */
+export function machineOf(e) {
+  if (e.todayM != null) return e.todayM || null;
+  return e.machines.includes(e.last?.m) ? e.last.m : null;
+}
+/** "a, b" or ["a", "b"] -> unique, trimmed names. */
+const listOf = (x) => [...new Set((Array.isArray(x) ? x : String(x ?? "").split(",")).map(line1).filter(Boolean))].slice(0, 8);
+
 /** "12, 10 @40, 8 @30": reps, with the weight of any set done at a different weight. */
 export const repsText = (r, ws) => r.map((x, i) => (ws?.[i] ? `${x} @${ws[i]}` : x)).join(", ");
 /** The sets logged so far today, with any per-set weights lined up to them. */
 function logged(e) {
-  const r = [], ws = [];
-  e.today.forEach((x, i) => { if (x != null) { r.push(x); ws.push(e.todayWs[i] ?? null); } });
-  return { r, ws };
+  const r = [], ws = [], notes = [];
+  e.today.forEach((x, i) => { if (x != null) { r.push(x); ws.push(e.todayWs[i] ?? null); notes.push(e.todayNotes[i] ?? null); } });
+  return { r, ws, notes };
 }
 
 /** Sets in today's session: the plan's count unless sets were added or removed today. */
@@ -35,7 +52,7 @@ export function normEx(e = {}) {
   let max = clamp(parseInt(e.max, 10) || min, 1, 100);
   if (max < min) [min, max] = [max, min];
   const last = e.last && Array.isArray(e.last.r) && e.last.r.length
-    ? { d: String(e.last.d || ""), w: String(e.last.w ?? ""), r: e.last.r.map(Number), ...withWs(e.last.ws) }
+    ? { d: String(e.last.d || ""), w: String(e.last.w ?? ""), r: e.last.r.map(Number), ...withWs(e.last.ws), ...extras(e.last) }
     : null;
   return {
     id: e.id || uid(),
@@ -51,6 +68,9 @@ export function normEx(e = {}) {
     todayN: e.todayN == null ? null : clamp(parseInt(e.todayN, 10) || 1, 1, 10), // set count for this session only
     last,
     log: Array.isArray(e.log) ? e.log.slice(0, 20) : [],
+    machines: listOf(e.machines), // optional machine choices, picked per session
+    todayM: e.todayM == null ? null : line1(e.todayM),
+    todayNotes: Array.isArray(e.todayNotes) ? Array.from(e.todayNotes, (n) => (n == null ? null : String(n))) : [], // note per set
     temp: !!e.temp, // added for today only: dropped when the workout is finished
     skip: !!e.skip, // skipped today: back in the workout once it is finished
   };
@@ -69,7 +89,7 @@ export function normState(s) {
     .map((x) => ({
       d: String(x.d || ""),
       name: String(x.name || "Workout"),
-      items: x.items.map((i) => ({ n: String(i.n || ""), w: String(i.w ?? ""), r: (Array.isArray(i.r) ? i.r : []).map(Number), ...withWs(i.ws) })),
+      items: x.items.map((i) => ({ n: String(i.n || ""), w: String(i.w ?? ""), r: (Array.isArray(i.r) ? i.r : []).map(Number), ...withWs(i.ws), ...extras(i) })),
     }))
     .slice(0, 400);
   return { v: 1, active, workouts, sessions };
@@ -79,17 +99,20 @@ export function normState(s) {
 export function finish(state, w) {
   const d = today(), items = [];
   for (const x of w.exercises) {
-    const { r, ws } = logged(x);
+    const { r, ws, notes } = logged(x);
     if (r.length && !x.skip) {
-      x.last = { d, w: x.todayW ?? x.weight, r, ...withWs(ws) };
+      const more = extras({ m: machineOf(x), notes });
+      x.last = { d, w: x.todayW ?? x.weight, r, ...withWs(ws), ...more };
       x.log = [x.last, ...x.log].slice(0, 20);
-      items.push({ n: x.name, w: x.last.w, r: [...r], ...withWs(ws) });
+      items.push({ n: x.name, w: x.last.w, r: [...r], ...withWs(ws), ...more });
     }
     x.today = [];
     x.todayWs = [];
     x.todayW = null;
     x.todayN = null;
     x.skip = false;
+    x.todayM = null;
+    x.todayNotes = [];
   }
   w.exercises = w.exercises.filter((x) => !x.temp);
   if (items.length) state.sessions = [{ d, name: w.name, items }, ...state.sessions].slice(0, 400);
@@ -100,7 +123,7 @@ export function finish(state, w) {
 export function borrowHistory(state, e) {
   const k = e.name.trim().toLowerCase();
   const same = state.workouts.flatMap((w) => w.exercises).find((x) => x !== e && !x.temp && x.name.trim().toLowerCase() === k);
-  if (same) { e.last = same.last; e.log = [...same.log]; if (!e.weight) e.weight = same.weight; }
+  if (same) { e.last = same.last; e.log = [...same.log]; if (!e.weight) e.weight = same.weight; if (!e.machines.length) e.machines = [...same.machines]; }
 }
 
 /** Add a set to today's session, or remove set i (its reps and weight go with it). */
@@ -109,8 +132,9 @@ export function removeSet(e, i) {
   if (setCount(e) <= 1) return;
   e.today.splice(i, 1);
   e.todayWs.splice(i, 1);
+  e.todayNotes.splice(i, 1);
   e.todayN = setCount(e) - 1;
-  if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayW = null; }
+  if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
 }
 
 /**
@@ -123,7 +147,11 @@ export function hint(e) {
   const done = logged(e);
   let src, lead;
   if (done.r.length >= setCount(e)) { src = { ...done, w: e.todayW ?? e.weight }; lead = "Today"; }
-  else if (e.last) { src = e.last; lead = "Last time"; }
+  else if (e.last) {
+    const m = machineOf(e), onIt = m && e.log.find((l) => l.m === m);
+    src = onIt || e.last;
+    lead = "Last time" + (src.m ? " on " + src.m : "");
+  }
   else return null;
 
   const line = lead + ": " + repsText(src.r, src.ws) + (src.w ? " at " + src.w : "") + ".";

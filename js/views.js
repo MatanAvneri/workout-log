@@ -1,5 +1,6 @@
 // HTML for every screen. Pure functions of (state, ui) -> string. Clicks are wired by data-a in app.js.
-import { num, fmt, range, hint, repsText, setCount } from "./model.js";
+import { num, fmt, range, hint, repsText, setCount, machineOf } from "./model.js";
+const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 const live = (e) => !e.skip;
 import { tableText } from "./io.js";
 
@@ -44,7 +45,7 @@ function exerciseHTML(e, pick) {
     const r = e.today[i];
     const cls = ["set", r == null ? "empty" : r >= e.max ? "top" : r < e.min && !e.todayWs[i] ? "low" : "", picking && pick.set === i ? "on" : ""].join(" ");
     sets += `<button class="${cls}" data-a="set" data-id="${id}" data-i="${i}" aria-label="Set ${i + 1}${r == null ? ", not logged" : ", " + r + " reps"}">
-      <small>Set ${i + 1}${e.todayWs[i] ? " · " + esc(e.todayWs[i]) : ""}</small><span class="num">${r ?? "–"}</span></button>`;
+      <small>Set ${i + 1}${e.todayWs[i] ? " · " + esc(e.todayWs[i]) : ""}${e.todayNotes[i] ? " ✎" : ""}</small><span class="num">${r ?? "–"}</span></button>`;
   }
   if (count < 10) sets += `<button class="set more" data-a="addset" data-id="${id}" aria-label="Add a set for today">+</button>`;
 
@@ -59,6 +60,16 @@ function exerciseHTML(e, pick) {
       ${count > 1 ? `<button class="link drop" data-a="delset" data-id="${id}">Remove set ${pick.set + 1} for today</button>` : ""}`;
   }
 
+  const m = machineOf(e);
+  const machines = e.machines.length
+    ? `<div class="machines">${e.machines.map((x) => `<button class="mach" data-a="machine" data-id="${id}" data-m="${esc(x)}" aria-pressed="${x === m}">${esc(x)}</button>`).join("")}</div>`
+    : "";
+  const lastNote = picking && e.last?.notes?.[pick.set];
+  const note = picking
+    ? `<input class="note-in" type="text" data-note="${id}" data-i="${pick.set}" value="${esc(e.todayNotes[pick.set] ?? "")}"
+        placeholder="${esc(lastNote ? "Last time: " + lastNote : "Note for set " + (pick.set + 1))}" aria-label="Note for set ${pick.set + 1}">`
+    : "";
+
   const t = hint(e);
   const advice = t
     ? `<div class="hint ${t.tone}"><p>${esc(t.text)}</p>${t.to ? `<button data-a="apply" data-id="${id}" data-w="${esc(t.to)}">Set ${esc(t.to)}</button>` : ""}</div>`
@@ -69,7 +80,8 @@ function exerciseHTML(e, pick) {
       <button class="name" data-a="edit" data-id="${id}"><b>${tag}${esc(e.name)}</b><span>${count} × ${range(e)}</span></button>
       ${weight}
     </div>
-    <div class="sets">${sets}</div>${picker}${advice}
+    ${machines}
+    <div class="sets">${sets}</div>${picker}${note}${advice}
   </section>`;
 }
 
@@ -108,6 +120,7 @@ function editHTML(w, ui) {
       <option value="warmup"${e.tag === "warmup" ? " selected" : ""}>Warm-up</option>
       <option value="optional"${e.tag === "optional" ? " selected" : ""}>Optional</option>
     </select></label>
+    <label>Machines (optional)<input type="text" id="f-machines" value="${esc(e.machines.join(", "))}" placeholder="Cable, Smith machine"></label>
     ${s.isNew ? `<label class="check"><input type="checkbox" id="f-temp"${s.swap ? " checked disabled" : ""}> Only for today’s session</label>` : ""}
     <div class="row"><button class="btn solid" data-a="saveex">Save exercise</button></div>`;
   if (!s.isNew) {
@@ -120,7 +133,7 @@ function editHTML(w, ui) {
       <button class="btn" data-a="swap">Swap for today</button>
       <button class="btn" data-a="skip">Skip today</button>
     </div><p class="note">Both last for this session only; finishing the workout brings the exercise back.</p>`;
-    if (e.log.length) h += `<h3>History</h3>` + e.log.slice(0, 8).map((l) => `<p class="sess"><span>${esc(l.d)}</span><span class="r">${esc(repsText(l.r || [], l.ws))} at ${esc(l.w)}</span></p>`).join("");
+    if (e.log.length) h += `<h3>History</h3>` + e.log.slice(0, 8).map((l) => sessRow(l.d + (l.m ? " · " + l.m : ""), repsText(l.r || [], l.ws) + " at " + l.w, notesLine(l.notes))).join("");
   }
   return h;
 }
@@ -155,13 +168,16 @@ function niceDate(d) {
   return isNaN(t) ? d : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
+const sessRow = (left, right, note) =>
+  `<p class="sess"><span>${esc(left)}</span><span class="r">${esc(right)}</span>${note ? `<i>${esc(note)}</i>` : ""}</p>`;
+
 function historyHTML(state) {
   let h = sheetTitle("History");
   if (!state.sessions.length) return h + `<p class="note">No sessions yet. Log your sets and tap Finish workout, and each session is listed here.</p>`;
   h += `<div class="row"><button class="btn" data-a="copyhist">Copy all history</button></div>`;
   state.sessions.forEach((x, i) => {
     h += `<h3>${esc(niceDate(x.d))} · ${esc(x.name)}<button class="link" data-a="copysess" data-i="${i}">Copy</button></h3>`;
-    h += x.items.map((it) => `<p class="sess"><span>${esc(it.n)}</span><span class="r">${esc(repsText(it.r, it.ws))}${it.w ? " at " + esc(it.w) : ""}</span></p>`).join("");
+    h += x.items.map((it) => sessRow(it.n + (it.m ? " · " + it.m : ""), repsText(it.r, it.ws) + (it.w ? " at " + it.w : ""), notesLine(it.notes))).join("");
   });
   return h;
 }

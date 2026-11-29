@@ -1,5 +1,5 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory } from "./model.js";
+import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
 
@@ -103,8 +103,8 @@ function act(a, d) {
       // first log of a set with no weight of its own: it carries on from the set before (drop sets)
       if (d.n !== "" && e.today[i] == null && e.todayWs[i] == null && i > 0) e.todayWs[i] = e.todayWs[i - 1];
       e.today[i] = d.n === "" ? null : +d.n;
-      if (d.n === "") e.todayWs[i] = null; // Clear also drops that set's own weight
-      if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayW = null; }
+      if (d.n === "") { e.todayWs[i] = null; e.todayNotes[i] = null; } // Clear also drops that set's own weight and note
+      if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
       else if (e.todayW == null) e.todayW = e.weight;
       // move on to the next empty set, wrapping round
       let next = -1;
@@ -139,7 +139,7 @@ function act(a, d) {
       if (!t) break;
       const f = normEx({
         ...t, name: val("f-name").trim() || "Exercise", tag: val("f-tag"), weight: val("f-weight").trim(),
-        step: val("f-step"), sets: val("f-sets"), min: val("f-min"), max: val("f-max"),
+        step: val("f-step"), sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"),
       });
       if (s.isNew) { f.temp = s.swap || !!$("f-temp")?.checked; if (f.temp) borrowHistory(state, f); }
       f.todayN = null; // a new plan count replaces today's
@@ -165,6 +165,7 @@ function act(a, d) {
       e = s && findEx(s.id);
       if (e) { e.skip = true; ui.sheet = null; if (ui.pick?.ex === e.id) ui.pick = null; changed(); } // its logged sets are kept for Undo
       break;
+    case "machine": if (e) { e.todayM = machineOf(e) === d.m ? "" : d.m; changed(); } break; // tap the picked one again for none
     case "unskip": if (e) { e.skip = false; changed(); } break;
     case "up": case "down": {
       e = s && findEx(s.id);
@@ -255,6 +256,13 @@ document.addEventListener("click", (ev) => {
   if (!el) return;
   if (el.dataset.a === "veil") { if (ev.target === el) { ui.sheet = null; ui.confirm = null; render(); } return; }
   act(el.dataset.a, el.dataset);
+});
+document.addEventListener("input", (ev) => { // notes save while typing, so leaving the app mid-word keeps them
+  const t = ev.target, e = t.dataset.note != null && findEx(t.dataset.note);
+  if (!e) return;
+  while (e.todayNotes.length <= +t.dataset.i) e.todayNotes.push(null);
+  e.todayNotes[+t.dataset.i] = t.value.trim() || null;
+  touch();
 });
 document.addEventListener("change", (ev) => {
   const t = ev.target;
