@@ -34,7 +34,9 @@ export function parsePlan(text) {
   for (const line of String(text || "").split(/\r?\n/)) {
     const m = line.match(/^\s*day\s*\d+\s*[—–:-]+\s*(.+)$/i);
     if (!m) { curr?.lines.push(line); continue; }
-    let name = m[1].split("(")[0].trim().toLowerCase().replace(/(^|[\s/&-])([a-z])/g, (_, a, b) => a + b.toUpperCase()) || "Day " + (days.length + 1);
+    let name = m[1].split("(")[0].trim();
+    if (name === name.toUpperCase()) name = name.toLowerCase().replace(/(^|[\s/&-])([a-z])/g, (_, a, b) => a + b.toUpperCase()); // "PUSH DAY" -> "Push Day"
+    name ||= "Day " + (days.length + 1);
     const k = name.toLowerCase();
     seen[k] = (seen[k] || 0) + 1;
     if (seen[k] > 1) name += " " + seen[k];
@@ -117,6 +119,26 @@ export function mergePlan(state, plan) {
     else state.workouts.push((hit = { id: uid(), name: p.name, exercises: p.exercises }));
     if (i === 0) state.active = hit.id;
   });
+}
+
+/**
+ * Replace every workout with a plan, keeping history: sessions are untouched and each exercise
+ * gets its last/log from one of the same name, preferring the workout of the same name.
+ */
+export function replacePlan(state, plan) {
+  const old = state.workouts.flatMap((w) => w.exercises.filter((e) => !e.temp));
+  state.workouts = plan.map((p) => {
+    const same = state.workouts.find((w) => w.name.toLowerCase() === p.name.toLowerCase());
+    keepHistory(p.exercises, old);
+    if (same) keepHistory(p.exercises, same.exercises);
+    return { id: same?.id || uid(), name: p.name, exercises: p.exercises };
+  });
+  state.active = state.workouts[0]?.id ?? null;
+}
+
+/** Every workout as one plan with DAY headings: imports back with Replace all workouts. */
+export function planText(state) {
+  return state.workouts.map((w, i) => "DAY " + (i + 1) + " — " + w.name + "\n" + tableText(w).split("\n").slice(1).join("\n")).join("\n\n");
 }
 
 /** One workout as the tab-separated table used in Notes. */
