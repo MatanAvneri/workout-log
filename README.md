@@ -26,14 +26,14 @@ Data lives only on the phone. Manage → Save backup file writes a JSON file wit
 
 ## Import formats
 
-- **One table**, one exercise per line, tab-separated: `Name<TAB>Weight<TAB>3 × 10-12`. Prefix a name with `[WARM-UP]` or `[OPTIONAL]` to tag it.
+- **One table**, one exercise per line, tab-separated: `Name<TAB>Weight<TAB>3 × 10-12`. Prefix a name with `[WARM-UP]` or `[OPTIONAL]` to tag it. An optional fourth column lists machines, comma-separated: `Row<TAB>40<TAB>3 × 8-12<TAB>Cable, Seated row`.
 - **A whole plan** with `DAY 1 — NAME` style headings: one workout per day. A day whose name already exists is updated and keeps its history.
 - **A JSON backup** saved by the app.
 - **Copied history**, the tab-separated text from History → Copy all history, or Copy next to one session. Machine and notes (`2: text | 3: text`) are the last two columns; older copies without them still import. Its sessions are added; ones already present are skipped.
 
 ### Example
 
-Paste this into Manage → Import and tap "Add as new workout" to get three workouts. Columns are separated by a tab; two or more spaces or a `|` also work.
+Paste this into Manage → Import and tap "Add as new workout" to get three workouts. Columns are separated by a tab; two or more spaces or a `|` also work. Row and Squat show the optional machines column (separate it with a tab or `|`).
 
 ```
 DAY 1 — PUSH
@@ -43,12 +43,12 @@ Overhead Press	30	3 × 8-12
 Push-up	bodyweight	3 × 10-15
 
 DAY 2 — PULL
-Row	40	3 × 8-12
+Row	40	3 × 8-12	Cable, Seated row
 Lat Pulldown	45	3 × 10-12
 [OPTIONAL] Curl	10	2 × 12-15
 
 DAY 3 — LEGS
-Squat	60	3 × 6-8
+Squat	60	3 × 6-8	Rack, Smith
 Leg Curl	25	3 × 10-12
 Calf Raise	40	3 × 12-15
 ```
@@ -74,7 +74,7 @@ Tap an exercise's name to edit it. For today only you can:
 
 Tapping a set also shows a **note** field for that set (a ✎ marks sets with a note). Notes are saved with the session, and next time the same set's note shows as a hint.
 
-An exercise can list **machines** (Machines in its edit sheet, comma-separated). They show as chips on the card: pick one per session, and the last one used is picked by default. "Last time" then follows the session on that machine.
+An exercise can list **machines**: in its edit sheet (Machines, comma-separated) or as the fourth column of an imported table. Copy table writes them back in that column. They show as chips on the card: pick one per session, and the last one used is picked by default. "Last time" then follows the session on that machine.
 
 Finishing the workout saves what was logged, drops the today-only exercises and brings the skipped ones back. They never reach the copied table.
 

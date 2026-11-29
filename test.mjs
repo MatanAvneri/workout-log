@@ -1,7 +1,7 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
 import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./js/model.js";
-import { parseTable, parsePlan, parseImport, mergePlan, tableText, historyText, parseHistory, mergeHistory } from "./js/io.js";
+import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
 assert.equal(num("20 / 40"), null);
@@ -135,5 +135,17 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.match(text, /\tSeated\t2: seat at 4$/m);
   assert.deepEqual([back[0].items[1].m, back[0].items[1].notes], ["Seated", [null, "seat at 4"]]);
   assert.deepEqual(normState(JSON.parse(JSON.stringify(s))).sessions[1].items[0].notes, [null, "seat at 4"]);
+}
+
+// machines import from a column after the reps and survive Copy table
+{
+  const ex = parseTable("Row\t40\t3 × 8-12\tCable, Seated row\nSquat | 60 | 3 × 6-8 | Rack\nCurl\t10\t2 × 12-15\nLunge\t20\t3 × 10 per leg\tSmith");
+  assert.deepEqual(ex.map((e) => e.machines), [["Cable", "Seated row"], ["Rack"], [], ["Smith"]]);
+  assert.deepEqual([ex[0].weight, ex[0].sets, ex[0].max, ex[3].max], ["40", 3, 12, 10]);
+  const again = parseTable(tableText({ exercises: ex }));
+  assert.deepEqual(again.map((e) => [e.name, e.machines.join(",")]), ex.map((e) => [e.name, e.machines.join(",")]));
+  const old = [normEx({ name: "Curl", machines: "Cable" })];
+  keepHistory(ex, old);
+  assert.deepEqual(ex[2].machines, ["Cable"]); // kept when the import lists none
 }
 console.log("ok");

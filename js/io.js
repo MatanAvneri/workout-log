@@ -1,12 +1,15 @@
 // Import and export as text. Pure: no DOM, no storage. Checked by test.mjs.
 import { normEx, normState, uid, repsText, extras, notesText } from "./model.js";
 
-/** One exercise per line: `Name<TAB>Weight<TAB>3 × 10-12`, optional [WARM-UP] / [OPTIONAL] prefix. */
+/** One exercise per line: `Name<TAB>Weight<TAB>3 × 10-12<TAB>Machine, Machine`, optional [WARM-UP] / [OPTIONAL] prefix and machines column. */
 export function parseTable(text) {
   const out = [];
   for (let line of String(text || "").split(/\r?\n/)) {
     line = line.replace(/[‘’'`]{3}/g, "").trim();
     if (!line || /^exercise\b/i.test(line)) continue;
+    let machines = "";
+    const cols = line.split(/\t+|\s*\|\s*/), reps = /\d+\s*[×xX*]\s*\d+/;
+    if (cols.length >= 4 && reps.test(cols.at(-2)) && !reps.test(cols.at(-1))) { machines = cols.pop(); line = cols.join("\t"); } // a column after the reps lists machines
     const m = line.match(/(\d+)\s*[×xX*]\s*(\d+)(?:\s*[-–—]\s*(\d+))?(?:\s*(?:per|each)\s+\w+)?\s*$/);
     let sets = 3, min = 8, max = 12, rest = line;
     if (m) { sets = +m[1]; min = +m[2]; max = m[3] ? +m[3] : +m[2]; rest = line.slice(0, m.index).trim(); }
@@ -19,7 +22,7 @@ export function parseTable(text) {
     let tag = "";
     const t = name.match(/^\[([^\]]+)\]\s*/);
     if (t) { tag = /warm/i.test(t[1]) ? "warmup" : /opt/i.test(t[1]) ? "optional" : ""; name = name.slice(t[0].length); }
-    if (name) out.push(normEx({ name, tag, weight, sets, min, max }));
+    if (name) out.push(normEx({ name, tag, weight, sets, min, max, machines }));
   }
   return out;
 }
@@ -102,7 +105,7 @@ export function parseImport(text) {
 export function keepHistory(fresh, old) {
   for (const x of fresh) {
     const o = old.find((o) => o.name.toLowerCase() === x.name.toLowerCase());
-    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; x.machines = o.machines; }
+    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; if (!x.machines.length) x.machines = o.machines; }
   }
 }
 
@@ -118,11 +121,12 @@ export function mergePlan(state, plan) {
 
 /** One workout as the tab-separated table used in Notes. */
 export function tableText(w) {
-  const rows = ["Exercise\tWeight\tSets and Reps"];
+  const any = w.exercises.some((e) => !e.temp && e.machines.length);
+  const rows = ["Exercise\tWeight\tSets and Reps" + (any ? "\tMachines" : "")];
   for (const e of w.exercises) {
     if (e.temp) continue; // today-only, not part of the plan
     const p = e.tag === "warmup" ? "[WARM-UP] " : e.tag === "optional" ? "[OPTIONAL] " : "";
-    rows.push(p + e.name + "\t" + e.weight + "\t" + e.sets + " × " + (e.min === e.max ? e.min : e.min + "-" + e.max));
+    rows.push(p + e.name + "\t" + e.weight + "\t" + e.sets + " × " + (e.min === e.max ? e.min : e.min + "-" + e.max) + (e.machines.length ? "\t" + e.machines.join(", ") : ""));
   }
   return rows.join("\n");
 }
