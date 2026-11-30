@@ -1,7 +1,7 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
 import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./js/model.js";
-import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, historyText, parseHistory, mergeHistory } from "./js/io.js";
+import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
 assert.equal(num("20 / 40"), null);
@@ -167,5 +167,25 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.deepEqual([squat.weight, squat.last.r, row.last.r, row.machines], ["62.5", [8, 7, 6], [12, 12, 12], ["Cable"]]);
   assert.equal(s.sessions.length, 1);
   assert.equal(s.active, s.workouts[0].id);
+}
+
+// editing a session: form round trip, exercise logs follow, delete removes both
+{
+  const s = normState({ v: 1, workouts: [{ name: "Heavy", exercises: [{ name: "Row", weight: "40", sets: 3, min: 8, max: 12 }, { name: "Curl", weight: "10", sets: 2, min: 10, max: 12 }] }], sessions: [] });
+  const w = s.workouts[0], [row, curl] = w.exercises;
+  row.today = [12, 10, 6]; row.todayWs = [null, null, "30"]; row.todayNotes = [null, "slow"]; curl.today = [12, 12];
+  finish(s, w);
+  const f = sessionForm(s.sessions[0]);
+  assert.deepEqual(f.items.map((it) => [it.reps, it.notes]), [["12, 10, 6 @30", "2: slow"], ["12, 12", ""]]);
+  assert.deepEqual(sessionFrom(f).items[0], { k: 0, n: "Row", w: "40", r: [12, 10, 6], ws: [null, null, "30"], notes: [null, "slow", null] });
+  f.d = "2026-03-01"; f.items[0].reps = "12, 12, 12"; f.items[0].w = "42.5"; f.items.splice(1, 1);
+  replaceSession(s, 0, sessionFrom(f));
+  assert.deepEqual([s.sessions[0].d, s.sessions[0].items.length, s.sessions[0].items[0].k], ["2026-03-01", 1, undefined]);
+  assert.deepEqual([row.last.d, row.last.w, row.last.r], ["2026-03-01", "42.5", [12, 12, 12]]);
+  assert.equal(curl.last, null); // its row was removed from the session
+  f.items[0].reps = "lots";
+  assert.match(sessionFrom(f).error, /reps for Row/);
+  replaceSession(s, 0, null);
+  assert.deepEqual([s.sessions.length, row.log.length, row.last], [0, 0, null]);
 }
 console.log("ok");

@@ -1,6 +1,6 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
 import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
-import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText } from "./io.js";
+import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
 
 const KEY = "workout-log"; // the only place data lives: this phone's localStorage
@@ -64,7 +64,7 @@ function copy(text, done, fallback) {
 function act(a, d) {
   const w = cur(), s = ui.sheet;
   let e = d.id ? findEx(d.id) : null;
-  if (!["delex", "delw", "imprep", "impall"].includes(a)) ui.confirm = null;
+  if (!["delex", "delw", "imprep", "impall", "delsess"].includes(a)) ui.confirm = null;
 
   switch (a) {
     case "day": state.active = d.id; ui.pick = null; changed(); scrollTo(0, 0); break;
@@ -189,6 +189,31 @@ function act(a, d) {
     case "copyhist":
       copy(historyText(state), "History copied", () => toast("Copying isn’t allowed here. Use Save backup file under Manage."));
       break;
+    case "editsess": {
+      const x = state.sessions[+d.i];
+      if (x) { ui.sheet = { type: "sess", i: +d.i, draft: sessionForm(x) }; render(); }
+      break;
+    }
+    case "delitem": if (s?.draft) { s.draft.items.splice(+d.k, 1); render(); } break;
+    case "savesess": {
+      if (!s?.draft) break;
+      const next = sessionFrom(s.draft);
+      if (next.error) { toast(next.error); break; }
+      replaceSession(state, s.i, next);
+      ui.sheet = { type: "history" };
+      changed();
+      toast("Session saved");
+      break;
+    }
+    case "delsess":
+      if (!s?.draft) break;
+      if (ui.confirm !== "delsess") { ui.confirm = "delsess"; render(); break; }
+      ui.confirm = null;
+      replaceSession(state, s.i, null);
+      ui.sheet = { type: "history" };
+      changed();
+      toast("Session deleted");
+      break;
     case "copysess": {
       const x = state.sessions[+d.i];
       if (x) copy(historyText(state, [x]), "Session copied", () => toast("Copying isn’t allowed here. Use Save backup file under Manage."));
@@ -275,7 +300,12 @@ document.addEventListener("click", (ev) => {
   act(el.dataset.a, el.dataset);
 });
 document.addEventListener("input", (ev) => { // notes save while typing, so leaving the app mid-word keeps them
-  const t = ev.target, e = t.dataset.note != null && findEx(t.dataset.note);
+  const t = ev.target, f = ui.sheet?.draft;
+  if (t.dataset.sf && f) { // session edit sheet: kept in the draft so removing a row doesn't lose typing
+    if (t.dataset.k == null) f[t.dataset.sf] = t.value; else f.items[+t.dataset.k][t.dataset.sf] = t.value;
+    return;
+  }
+  const e = t.dataset.note != null && findEx(t.dataset.note);
   if (!e) return;
   while (e.todayNotes.length <= +t.dataset.i) e.todayNotes.push(null);
   e.todayNotes[+t.dataset.i] = t.value.trim() || null;
