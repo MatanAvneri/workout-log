@@ -92,7 +92,7 @@ export function layerHTML(state, w, ui, fresh) {
   if (logged && !ui.sheet) h += `<div class="bar glass"><button class="primary" data-a="finish">Finish workout</button></div>`;
   if (ui.sheet) {
     const t = ui.sheet.type;
-    const body = t === "history" ? historyHTML(state) : t === "edit" ? editHTML(w, ui) : manageHTML(w, ui);
+    const body = t === "history" ? historyHTML(state) : t === "sess" ? sessHTML(ui) : t === "edit" ? editHTML(w, ui) : manageHTML(w, ui);
     if (body) h += `<div class="veil${fresh ? " fresh" : ""}" data-a="veil"><div class="sheet glass" role="dialog" aria-modal="true">${body}</div></div>`;
   }
   return h;
@@ -174,12 +174,32 @@ function niceDate(d) {
 const sessRow = (left, right, note) =>
   `<p class="sess"><span>${esc(left)}</span><span class="r">${esc(right)}</span>${note ? `<i>${esc(note)}</i>` : ""}</p>`;
 
+function sessHTML(ui) {
+  const f = ui.sheet.draft, field = (k, key, label, extra = "") =>
+    `<label>${label}<input type="text" data-sf="${key}" data-k="${k}" value="${esc(f.items[k][key])}"${extra}></label>`;
+  let h = `<h2>Edit session<button class="link" data-a="history">Cancel</button></h2>
+    <div class="grid2">
+      <label>Date<input type="date" data-sf="d" value="${esc(f.d)}"></label>
+      <label>Workout<input type="text" data-sf="name" value="${esc(f.name)}"></label>
+    </div>`;
+  f.items.forEach((it, k) => {
+    h += `<h3><span>${esc(it.n || "Exercise")}</span><button class="link" data-a="delitem" data-k="${k}">Remove</button></h3>
+      ${field(k, "n", "Exercise")}
+      <div class="grid2">${field(k, "w", "Weight")}${field(k, "reps", "Reps", ' placeholder="12, 10, 6 @40"')}</div>
+      <div class="grid2">${field(k, "m", "Machine")}${field(k, "notes", "Notes", ' placeholder="2: felt easy | 3: grip"')}</div>`;
+  });
+  h += `<div class="row"><button class="btn solid" data-a="savesess">Save session</button></div>
+    <div class="row"><button class="btn danger" data-a="delsess">${ui.confirm === "delsess" ? "Tap again to delete this session" : "Delete session"}</button></div>
+    <p class="note">“6 @40” is a set done at its own weight. Changes also update each exercise’s “Last time”.</p>`;
+  return h;
+}
+
 function historyHTML(state) {
   let h = sheetTitle("History");
   if (!state.sessions.length) return h + `<p class="note">No sessions yet. Log your sets and tap Finish workout, and each session is listed here.</p>`;
   h += `<div class="row"><button class="btn" data-a="copyhist">Copy all history</button></div>`;
   state.sessions.forEach((x, i) => {
-    h += `<h3>${esc(niceDate(x.d))} · ${esc(x.name)}<button class="link" data-a="copysess" data-i="${i}">Copy</button></h3>`;
+    h += `<h3><span>${esc(niceDate(x.d))} · ${esc(x.name)}</span><span><button class="link" data-a="editsess" data-i="${i}">Edit</button> <button class="link" data-a="copysess" data-i="${i}">Copy</button></span></h3>`;
     h += x.items.map((it) => sessRow(it.n + (it.m ? " · " + it.m : ""), repsText(it.r, it.ws) + (it.w ? " at " + it.w : ""), notesLine(it.notes))).join("");
   });
   return h;

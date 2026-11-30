@@ -156,7 +156,7 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .sess .r { flex: none; max-width: 55%; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 label { display: block; margin-top: 12px; padding: 0 4px; font-size: 13px; color: var(--mute); }
-.sheet input[type=text], .sheet input[type=number], .sheet select, .sheet textarea {
+.sheet input[type=text], .sheet input[type=number], .sheet input[type=date], .sheet select, .sheet textarea {
   display: block; width: calc(100% + 8px); margin: 6px -4px 0; padding: 12px 14px;
   border: 0; border-radius: 12px; background: var(--raised); color: var(--ink); font-size: 16px; /* 16px stops iOS zooming on focus */
 }

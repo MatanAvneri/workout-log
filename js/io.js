@@ -1,6 +1,24 @@
 // Import and export as text. Pure: no DOM, no storage. Checked by test.mjs.
 import { normEx, normState, uid, repsText, extras, notesText } from "./model.js";
 
+const newestFirst = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
+
+/** "12, 10, 6 @40" -> { r: [12, 10, 6], ws: [null, null, "40"] }; r is empty if nothing reads as reps. */
+export function parseReps(text) {
+  const r = [], ws = [];
+  for (const part of String(text || "").split(",")) {
+    const m = part.trim().match(/^(\d+)(?:\s*@\s*(.+))?$/); // "6 @40" = 6 reps at its own weight
+    if (m) { r.push(+m[1]); ws.push(m[2]?.trim() || null); }
+  }
+  return { r, ws };
+}
+/** "2: felt easy | 3: grip" -> a note per set, for n sets. */
+export function parseNotes(text, n) {
+  const notes = Array(n).fill(null);
+  for (const part of String(text || "").split("|")) { const k = part.trim().match(/^(\d+):\s*(.+)$/); if (k && +k[1] >= 1 && +k[1] <= n) notes[k[1] - 1] = k[2]; }
+  return notes;
+}
+
 /** One exercise per line: `Name<TAB>Weight<TAB>3 × 10-12<TAB>Machine, Machine`, optional [WARM-UP] / [OPTIONAL] prefix and machines column. */
 export function parseTable(text) {
   const out = [];
@@ -52,16 +70,11 @@ export function parseHistory(text) {
   for (const line of String(text || "").split(/\r?\n/)) {
     const [d, name, n, w, reps, m, note] = line.split("\t").map((s) => s.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "") || !n || !reps) continue; // also skips the header row
-    const r = [], ws = [];
-    for (const part of reps.split(",")) {
-      const m = part.trim().match(/^(\d+)(?:\s*@\s*(.+))?$/); // "6 @40" = 6 reps at its own weight
-      if (m) { r.push(+m[1]); ws.push(m[2] ?? null); }
-    }
+    const { r, ws } = parseReps(reps);
     if (!r.length) continue;
     const key = d + "\t" + name;
     if (!by.has(key)) by.set(key, { d, name: name || "Workout", items: [] });
-    const notes = r.map(() => null); // "2: felt easy | 3: grip" -> a note per set
-    for (const part of (note || "").split(" | ")) { const k = part.match(/^(\d+):\s*(.+)$/); if (k && +k[1] <= r.length) notes[k[1] - 1] = k[2]; }
+    const notes = parseNotes(note, r.length);
     by.get(key).items.push({ n, w: w || "", r, ...(ws.some(Boolean) ? { ws } : {}), ...extras({ m, notes }) });
   }
   return by.size ? [...by.values()] : null;
@@ -75,7 +88,6 @@ export function parseHistory(text) {
 export function mergeHistory(state, sessions) {
   const have = new Set(state.sessions.map((x) => x.d + "\t" + x.name.toLowerCase()));
   const fresh = sessions.filter((x) => !have.has(x.d + "\t" + x.name.toLowerCase()));
-  const newestFirst = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
   for (const x of fresh) {
     const w = state.workouts.find((w) => w.name.toLowerCase() === x.name.toLowerCase());
     for (const it of x.items) {
@@ -87,6 +99,48 @@ export function mergeHistory(state, sessions) {
   }
   state.sessions = [...state.sessions, ...fresh].sort(newestFirst).slice(0, 400);
   return fresh.length;
+}
+
+/** One session as plain strings for the edit sheet; k remembers which saved item a row came from. */
+export function sessionForm(x) {
+  return { d: x.d, name: x.name, items: x.items.map((it, k) => ({ k, n: it.n, w: it.w, reps: repsText(it.r, it.ws), m: it.m || "", notes: notesText(it.notes) })) };
+}
+
+/** The edit sheet back to a session, or { error } naming the first row whose reps don't read. */
+export function sessionFrom(f) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.d)) return { error: "Pick a date for this session." };
+  const items = [];
+  for (const it of f.items) {
+    const { r, ws } = parseReps(it.reps);
+    if (!r.length) return { error: "Write the reps for " + (it.n || "each exercise") + " like 12, 10, 8." };
+    items.push({ k: it.k, n: it.n.trim() || "Exercise", w: it.w.trim(), r, ...(ws.some(Boolean) ? { ws } : {}), ...extras({ m: it.m, notes: parseNotes(it.notes, r.length) }) });
+  }
+  if (!items.length) return { error: "A session needs at least one exercise. Delete the session instead." };
+  return { d: f.d, name: f.name.trim() || "Workout", items };
+}
+
+/**
+ * Save an edited session at index i, or delete it when next is null. Exercise logs that came from
+ * this session (same date, exercise name and reps) follow the edit, so "Last time" stays right.
+ */
+export function replaceSession(state, i, next) {
+  const old = state.sessions[i];
+  if (!old) return;
+  const byK = new Map((next?.items || []).map((it) => [it.k, it]));
+  for (const e of state.workouts.flatMap((w) => w.exercises)) {
+    let hit = false;
+    e.log = e.log.flatMap((l) => {
+      const k = l.d === old.d ? old.items.findIndex((it) => it.n.toLowerCase() === e.name.toLowerCase() && String(it.r) === String(l.r)) : -1;
+      if (k < 0) return [l];
+      hit = true;
+      const it = byK.get(k);
+      return it ? [{ d: next.d, w: it.w, r: it.r, ...(it.ws ? { ws: it.ws } : {}), ...extras(it) }] : [];
+    });
+    if (hit) { e.log.sort(newestFirst); e.last = e.log[0] ?? null; }
+  }
+  if (next) state.sessions[i] = { ...next, items: next.items.map(({ k, ...it }) => it) };
+  else state.sessions.splice(i, 1);
+  state.sessions.sort(newestFirst);
 }
 
 /** What the Import box holds: { backup } | { history } | { plan } | { exercises } | null. */

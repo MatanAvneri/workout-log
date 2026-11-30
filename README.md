@@ -24,6 +24,10 @@ Safari and the home-screen app keep separate storage, so import inside the home-
 
 Data lives only on the phone. Manage → Save backup file writes a JSON file with every workout and its history; importing that file with "Replace this workout" restores everything.
 
+## Editing history
+
+History → Edit next to a session opens it as a form: date, workout name, and per exercise its name, weight, reps (`12, 10, 6 @40`, where `@40` is a set at its own weight), machine and notes (`2: felt easy | 3: grip`). Remove drops one exercise from the session; Delete session removes it all. Saving also updates each exercise's "Last time".
+
 ## All workouts at once
 
 - **Copy all workouts** (Manage) copies every workout as one plan with `DAY 1 — Name` headings, ready to edit in Notes.
