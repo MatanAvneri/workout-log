@@ -173,3 +173,17 @@ export function hint(e) {
   const need = main.reduce((a, r) => a + Math.max(0, e.max - r), 0);
   return { tone: "", text: line + " Stay at this weight; " + need + " more rep" + (need === 1 ? "" : "s") + " tops out every set." };
 }
+
+/**
+ * What to do when the account's copy is read: "push" this phone's data, "pull" the account's,
+ * "ask" which to keep, or "none". at = last change on this phone, seen = the account copy's time
+ * when they last matched, remote = that copy's time now (null when the account has none yet).
+ * ponytail: whole-document, newest wins when both changed; merge per session if two phones log at once.
+ */
+export function syncAction({ remote, at, seen, sameAccount, localEmpty }) {
+  if (remote == null) return localEmpty ? "none" : "push";
+  if (!sameAccount) return localEmpty ? "pull" : "ask"; // first sync on this phone with this account
+  const remoteNew = remote > seen, localNew = at > seen;
+  if (remoteNew && localNew) return remote > at ? "pull" : "push";
+  return remoteNew ? "pull" : localNew ? "push" : "none";
+}

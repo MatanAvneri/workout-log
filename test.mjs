@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -187,5 +187,19 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.match(sessionFrom(f).error, /reps for Row/);
   replaceSession(s, 0, null);
   assert.deepEqual([s.sessions.length, row.log.length, row.last], [0, 0, null]);
+}
+
+// what sync does with this phone's data and the account's copy
+{
+  const a = (o) => syncAction({ remote: null, at: 0, seen: 0, sameAccount: true, localEmpty: false, ...o });
+  assert.equal(a({}), "push");                                   // account empty: upload
+  assert.equal(a({ localEmpty: true }), "none");
+  assert.equal(a({ remote: 5, sameAccount: false, localEmpty: true }), "pull"); // new phone
+  assert.equal(a({ remote: 5, sameAccount: false }), "ask");     // both have data, never synced here
+  assert.equal(a({ remote: 5, at: 5, seen: 5 }), "none");
+  assert.equal(a({ remote: 9, at: 5, seen: 5 }), "pull");        // changed elsewhere
+  assert.equal(a({ remote: 5, at: 9, seen: 5 }), "push");        // changed here
+  assert.equal(a({ remote: 8, at: 9, seen: 5 }), "push");        // both: newest wins
+  assert.equal(a({ remote: 9, at: 8, seen: 5 }), "pull");
 }
 console.log("ok");

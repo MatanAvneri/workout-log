@@ -164,7 +164,7 @@ function manageHTML(w, ui) {
     ${ui.user
       ? `<p class="note">Signed in as ${esc(ui.user)}.</p><div class="row"><button class="btn" data-a="signout">Sign out</button></div>`
       : `<div class="row"><button class="btn" data-a="signin">Sign in with Google</button></div>`}
-    <p class="note">For now this only signs in; saving your data online comes next.</p>`;
+    <p class="note">Signed in, your workouts and history are also kept in your account and loaded on any phone you sign in on. They stay on this phone too, and the app works offline.</p>`;
   h += `
     <h3>App</h3>
     <div class="row"><button class="btn" data-a="update">Update app</button></div>

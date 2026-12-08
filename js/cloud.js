@@ -33,3 +33,28 @@ export async function watchUser(cb) {
   if (!FIREBASE) return;
   try { const a = await sdk(); a.onAuthStateChanged(auth, cb); } catch {}
 }
+
+/** The signed-in account's id, or null. */
+export const accountId = () => auth?.currentUser?.uid ?? null;
+
+// The account's copy is one Firestore document, users/{uid}: { data: the whole state as JSON, at: ms }.
+// Plain REST with the sign-in token; the access rule in the README limits it to its own account.
+async function doc(method, body) {
+  const u = auth?.currentUser;
+  if (!u) throw new Error("Not signed in");
+  const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents/users/${u.uid}`;
+  const r = await fetch(url + (method === "PATCH" ? "?updateMask.fieldPaths=data&updateMask.fieldPaths=at" : ""), {
+    method, body, headers: { Authorization: "Bearer " + (await u.getIdToken()), "Content-Type": "application/json" },
+  });
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("Online copy error " + r.status);
+  return r.json();
+}
+/** { data, at } from the account, or null when it has none yet. */
+export async function pullRemote() {
+  const d = await doc("GET");
+  return d?.fields?.data ? { data: d.fields.data.stringValue, at: Number(d.fields.at?.integerValue || 0) } : null;
+}
+export async function pushRemote(data, at) {
+  await doc("PATCH", JSON.stringify({ fields: { data: { stringValue: data }, at: { integerValue: String(at) } } }));
+}
