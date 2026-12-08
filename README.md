@@ -115,6 +115,8 @@ service cloud.firestore {
 | `js/cloud.js` | Firebase config, Google sign-in, reading and writing the account's copy |
 | `sw.js` | Offline cache; add new files to its `FILES` list |
 | `test.mjs` | Logic check |
+| `jsconfig.json` | Type check settings |
+| `.github/workflows/check.yml` | Runs both checks on every pull request |
 
 Run locally:
 
@@ -122,10 +124,16 @@ Run locally:
 python3 -m http.server 8765
 ```
 
-Test:
+Test and type check (both also run on every pull request):
 
 ```bash
 node test.mjs
 ```
+
+```bash
+npx -p typescript@5.6.3 tsc -p jsconfig.json
+```
+
+The type check reads the JSDoc types in `js/model.js` (`State`, `Workout`, `Exercise`, `Session`), so a misspelled field fails it. There is still no build step.
 
 Deploy by pushing to `main`. The phone picks up a new version on the second launch after the push, or straight away with Manage → Update app.

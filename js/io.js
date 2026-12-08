@@ -3,7 +3,7 @@ import { normEx, normState, uid, repsText, extras, notesText } from "./model.js"
 
 const newestFirst = (a, b) => (a.d < b.d ? 1 : a.d > b.d ? -1 : 0);
 
-/** "12, 10, 6 @40" -> { r: [12, 10, 6], ws: [null, null, "40"] }; r is empty if nothing reads as reps. */
+// "12, 10, 6 @40" -> { r: [12, 10, 6], ws: [null, null, "40"] }; r is empty if nothing reads as reps.
 export function parseReps(text) {
   const r = [], ws = [];
   for (const part of String(text || "").split(",")) {
@@ -15,7 +15,7 @@ export function parseReps(text) {
 /** "2: felt easy | 3: grip" -> a note per set, for n sets. */
 export function parseNotes(text, n) {
   const notes = Array(n).fill(null);
-  for (const part of String(text || "").split("|")) { const k = part.trim().match(/^(\d+):\s*(.+)$/); if (k && +k[1] >= 1 && +k[1] <= n) notes[k[1] - 1] = k[2]; }
+  for (const part of String(text || "").split("|")) { const k = part.trim().match(/^(\d+):\s*(.+)$/); if (k && +k[1] >= 1 && +k[1] <= n) notes[+k[1] - 1] = k[2]; }
   return notes;
 }
 
@@ -85,6 +85,7 @@ export function parseHistory(text) {
  * your own export twice changes nothing. Matching exercises get the entry in their log, so
  * "Last time" works again. Returns how many sessions were added.
  */
+/** @param {import('./model.js').State} state @param {import('./model.js').Session[]} sessions */
 export function mergeHistory(state, sessions) {
   const have = new Set(state.sessions.map((x) => x.d + "\t" + x.name.toLowerCase()));
   const fresh = sessions.filter((x) => !have.has(x.d + "\t" + x.name.toLowerCase()));
@@ -123,6 +124,7 @@ export function sessionFrom(f) {
  * Save an edited session at index i, or delete it when next is null. Exercise logs that came from
  * this session (same date, exercise name and reps) follow the edit, so "Last time" stays right.
  */
+/** @param {import('./model.js').State} state @param {number} i @param {any} next */
 export function replaceSession(state, i, next) {
   const old = state.sessions[i];
   if (!old) return;
@@ -158,6 +160,7 @@ export function parseImport(text) {
 }
 
 /** Carry last/log/step over to re-imported exercises that match by name. */
+/** @param {import('./model.js').Exercise[]} fresh @param {import('./model.js').Exercise[]} old */
 export function keepHistory(fresh, old) {
   for (const x of fresh) {
     const o = old.find((o) => o.name.toLowerCase() === x.name.toLowerCase());
@@ -179,6 +182,7 @@ export function mergePlan(state, plan) {
  * Replace every workout with a plan, keeping history: sessions are untouched and each exercise
  * gets its last/log from one of the same name, preferring the workout of the same name.
  */
+/** @param {import('./model.js').State} state @param {{ name: string, exercises: import('./model.js').Exercise[] }[]} plan */
 export function replacePlan(state, plan) {
   const old = state.workouts.flatMap((w) => w.exercises.filter((e) => !e.temp));
   state.workouts = plan.map((p) => {
@@ -191,11 +195,13 @@ export function replacePlan(state, plan) {
 }
 
 /** Every workout as one plan with DAY headings: imports back with Replace all workouts. */
+/** @param {import('./model.js').State} state */
 export function planText(state) {
   return state.workouts.map((w, i) => "DAY " + (i + 1) + " — " + w.name + "\n" + tableText(w).split("\n").slice(1).join("\n")).join("\n\n");
 }
 
 /** One workout as the tab-separated table used in Notes. */
+/** @param {import('./model.js').Workout} w */
 export function tableText(w) {
   const any = w.exercises.some((e) => !e.temp && e.machines.length);
   const rows = ["Exercise\tWeight\tSets and Reps" + (any ? "\tMachines" : "")];
@@ -208,6 +214,7 @@ export function tableText(w) {
 }
 
 /** Every finished session as tab-separated text. */
+/** @param {import('./model.js').State} state @param {import('./model.js').Session[]} [sessions] */
 export function historyText(state, sessions = state.sessions) {
   const rows = ["Date\tWorkout\tExercise\tWeight\tReps\tMachine\tNote"];
   for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws), it.m || "", notesText(it.notes)].join("\t"));
