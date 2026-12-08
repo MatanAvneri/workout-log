@@ -1,5 +1,21 @@
 // Data model and progression rules. Pure: no DOM, no storage. Checked by test.mjs.
 
+/**
+ * The data, as saved on the phone and in the account. Checked by `tsc -p jsconfig.json`.
+ * @typedef {{ d: string, w: string, r: number[], ws?: (string|null)[], m?: string, notes?: (string|null)[] }} Result  one exercise in one session
+ * @typedef {{
+ *   id: string, name: string, tag: "" | "warmup" | "optional", weight: string, step: number,
+ *   sets: number, min: number, max: number, machines: string[],
+ *   today: (number|null)[], todayWs: (string|null)[], todayNotes: (string|null)[],
+ *   todayW: string|null, todayN: number|null, todayM: string|null,
+ *   last: Result|null, log: Result[], temp: boolean, skip: boolean,
+ * }} Exercise
+ * @typedef {{ id: string, name: string, exercises: Exercise[] }} Workout
+ * @typedef {{ n: string, w: string, r: number[], ws?: (string|null)[], m?: string, notes?: (string|null)[] }} SessionItem
+ * @typedef {{ d: string, name: string, items: SessionItem[] }} Session
+ * @typedef {{ v: 1, active: string|null, workouts: Workout[], sessions: Session[] }} State
+ */
+
 export const uid = () => Math.random().toString(36).slice(2, 9);
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const str = (x) => (x == null || x === "" ? null : String(x));
@@ -15,6 +31,7 @@ export const extras = (x) => {
 /** ["", "felt easy"] -> "2: felt easy", the Note column of copied history. */
 export const notesText = (notes) => (notes || []).map((n, i) => (n ? i + 1 + ": " + n : "")).filter(Boolean).join(" | ");
 /** Machine for today: the one picked, else the one used last time if it is still on the list. "" = none picked. */
+/** @param {Exercise} e */
 export function machineOf(e) {
   if (e.todayM != null) return e.todayM || null;
   return e.machines.includes(e.last?.m) ? e.last.m : null;
@@ -22,7 +39,7 @@ export function machineOf(e) {
 /** "a, b" or ["a", "b"] -> unique, trimmed names. */
 const listOf = (x) => [...new Set((Array.isArray(x) ? x : String(x ?? "").split(",")).map(line1).filter(Boolean))].slice(0, 8);
 
-/** "12, 10 @40, 8 @30": reps, with the weight of any set done at a different weight. */
+// "12, 10 @40, 8 @30": reps, with the weight of any set done at a different weight.
 export const repsText = (r, ws) => r.map((x, i) => (ws?.[i] ? `${x} @${ws[i]}` : x)).join(", ");
 /** The sets logged so far today, with any per-set weights lined up to them. */
 function logged(e) {
@@ -32,7 +49,7 @@ function logged(e) {
 }
 
 /** Sets in today's session: the plan's count unless sets were added or removed today. */
-export const setCount = (e) => e.todayN ?? e.sets;
+export const setCount = (/** @type {Exercise} */ e) => e.todayN ?? e.sets;
 
 /** "50" or "50 kg" -> 50. Anything else ("light", "20 / 40") -> null, and is treated as text. */
 export function num(w) {
@@ -46,7 +63,10 @@ export function today() {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
 }
 
-/** Validate and repair one exercise. Every load and import path goes through this. */
+/**
+ * Validate and repair one exercise. Every load and import path goes through this.
+ * @param {any} [e] @returns {Exercise}
+ */
 export function normEx(e = {}) {
   let min = clamp(parseInt(e.min, 10) || 8, 1, 100);
   let max = clamp(parseInt(e.max, 10) || min, 1, 100);
@@ -76,7 +96,7 @@ export function normEx(e = {}) {
   };
 }
 
-/** Validate and repair the whole document. */
+/** Validate and repair the whole document. @param {any} s @returns {State} */
 export function normState(s) {
   const workouts = (Array.isArray(s?.workouts) ? s.workouts : []).map((w) => ({
     id: w.id || uid(),
@@ -95,7 +115,7 @@ export function normState(s) {
   return { v: 1, active, workouts, sessions };
 }
 
-/** Close the session in progress: write last/log per exercise and one sessions entry. Returns exercises saved. */
+/** Close the session in progress: write last/log per exercise and one sessions entry. Returns exercises saved. @param {State} state @param {Workout} w */
 export function finish(state, w) {
   const d = today(), items = [];
   for (const x of w.exercises) {
@@ -120,6 +140,7 @@ export function finish(state, w) {
 }
 
 /** A today-only exercise starts from the history of an exercise with the same name in any workout. */
+/** @param {State} state @param {Exercise} e */
 export function borrowHistory(state, e) {
   const k = e.name.trim().toLowerCase();
   const same = state.workouts.flatMap((w) => w.exercises).find((x) => x !== e && !x.temp && x.name.trim().toLowerCase() === k);
@@ -127,7 +148,9 @@ export function borrowHistory(state, e) {
 }
 
 /** Add a set to today's session, or remove set i (its reps and weight go with it). */
+/** @param {Exercise} e */
 export function addSet(e) { e.todayN = Math.min(10, setCount(e) + 1); }
+/** @param {Exercise} e @param {number} i */
 export function removeSet(e, i) {
   if (setCount(e) <= 1) return;
   e.today.splice(i, 1);
@@ -142,6 +165,7 @@ export function removeSet(e, i) {
  * otherwise the last finished session. Returns { tone: "" | "up" | "low", text, to? } where
  * `to` is the weight a one-tap button should set.
  */
+/** @param {Exercise} e */
 export function hint(e) {
   if (e.tag === "warmup") return null;
   const done = logged(e);

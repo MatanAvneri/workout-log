@@ -174,7 +174,7 @@ function manageHTML(w, ui) {
 
 function niceDate(d) {
   const t = new Date(d + "T12:00:00");
-  return isNaN(t) ? d : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  return isNaN(t.getTime()) ? d : t.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
 }
 
 const sessRow = (left, right, note) =>

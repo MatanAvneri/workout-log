@@ -6,6 +6,7 @@ import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote
 
 const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
 const SYNC = "workout-log-sync"; // { uid, at: last change here, seen: account copy's time when they last matched }
+/** @type {(id: string) => any} */ // any: form fields are read as .value/.checked without a cast at every use
 const $ = (id) => document.getElementById(id);
 const app = $("app"), layer = $("layer"), toastEl = $("toast");
 
@@ -345,13 +346,13 @@ function act(a, d) {
   }
 }
 
-document.addEventListener("click", (ev) => {
+document.addEventListener("click", (/** @type {any} */ ev) => {
   const el = ev.target.closest("[data-a]");
   if (!el) return;
   if (el.dataset.a === "veil") { if (ev.target === el) { ui.sheet = null; ui.confirm = null; render(); } return; }
   act(el.dataset.a, el.dataset);
 });
-document.addEventListener("input", (ev) => { // notes save while typing, so leaving the app mid-word keeps them
+document.addEventListener("input", (/** @type {any} */ ev) => { // notes save while typing, so leaving the app mid-word keeps them
   const t = ev.target, f = ui.sheet?.draft;
   if (t.dataset.sf && f) { // session edit sheet: kept in the draft so removing a row doesn't lose typing
     if (t.dataset.k == null) f[t.dataset.sf] = t.value; else f.items[+t.dataset.k][t.dataset.sf] = t.value;
@@ -363,7 +364,7 @@ document.addEventListener("input", (ev) => { // notes save while typing, so leav
   e.todayNotes[+t.dataset.i] = t.value.trim() || null;
   touch();
 });
-document.addEventListener("change", (ev) => {
+document.addEventListener("change", (/** @type {any} */ ev) => {
   const t = ev.target;
   if (t.dataset.w != null) { // weight typed straight into an exercise card
     const e = findEx(t.dataset.w), v = parseFloat(t.value);
@@ -385,17 +386,17 @@ document.addEventListener("change", (ev) => {
   if (t.id === "f-file" && t.files?.[0]) t.files[0].text().then((text) => { const el = $("imp"); if (el) el.value = text; });
 });
 
-document.addEventListener("focusin", (ev) => { if ((ev.target.dataset?.w ?? ev.target.dataset?.sw) != null) ev.target.select(); }); // typing replaces the old weight
+document.addEventListener("focusin", (/** @type {any} */ ev) => { if ((ev.target.dataset?.w ?? ev.target.dataset?.sw) != null) ev.target.select(); }); // typing replaces the old weight
 
 /* ---------- swipe a sheet down to close it ---------- */
 // Starts only when the sheet is scrolled to its top, so scrolling the content still works.
 let drag = null; // { sheet, y0, dy }
-document.addEventListener("touchstart", (ev) => {
+document.addEventListener("touchstart", (/** @type {any} */ ev) => {
   const sheet = ev.target.closest?.(".sheet");
   if (!sheet || sheet.scrollTop > 0 || ev.target.closest("textarea") || ev.touches.length > 1) return;
   drag = { sheet, y0: ev.touches[0].clientY, dy: 0 };
 }, { passive: true });
-document.addEventListener("touchmove", (ev) => {
+document.addEventListener("touchmove", (/** @type {any} */ ev) => {
   if (!drag) return;
   drag.dy = ev.touches[0].clientY - drag.y0;
   if (drag.dy < 0) { drag.sheet.style.transform = ""; drag = null; return; } // finger went up: that's a scroll
