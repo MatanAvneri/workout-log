@@ -1,0 +1,35 @@
+// Optional Google sign-in through Firebase. The SDK loads only when needed, so the app keeps working
+// offline and without an account. The config below is public by design: who can read what is set by
+// the Firestore rule in the README, not by keeping this secret.
+export const FIREBASE = { // the web app config from the Firebase console (Analytics left out on purpose)
+  apiKey: "AIzaSyBgpAeTaD2bTjMUXnoqZmCO99szQ99EwBs",
+  authDomain: "workout-log-161b0.firebaseapp.com",
+  projectId: "workout-log-161b0",
+  storageBucket: "workout-log-161b0.firebasestorage.app",
+  messagingSenderId: "694793202939",
+  appId: "1:694793202939:web:245b63ea296663e94a145e",
+};
+const V = "https://www.gstatic.com/firebasejs/13.4.0/";
+let A, auth; // the auth SDK and its instance, once loaded
+
+async function sdk() {
+  if (!FIREBASE) throw new Error("Sign-in isn’t set up");
+  const [{ initializeApp }, a] = await Promise.all([import(V + "firebase-app.js"), import(V + "firebase-auth.js")]);
+  auth ??= a.getAuth(initializeApp(FIREBASE));
+  return (A = a);
+}
+
+/**
+ * Opens Google's sign-in pop-up. Must run straight from the tap with nothing awaited first,
+ * or Safari blocks the pop-up; watchUser has loaded the SDK by then.
+ */
+export function signIn() {
+  if (!A) return Promise.reject(new Error("No connection to Google. Try again when online."));
+  return A.signInWithPopup(auth, new A.GoogleAuthProvider()).then((r) => r.user);
+}
+export async function signOut() { const a = await sdk(); await a.signOut(auth); }
+/** Loads the SDK, then calls back with the user (or null) now and whenever it changes. Quiet when offline. */
+export async function watchUser(cb) {
+  if (!FIREBASE) return;
+  try { const a = await sdk(); a.onAuthStateChanged(auth, cb); } catch {}
+}

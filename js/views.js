@@ -159,6 +159,12 @@ function manageHTML(w, ui) {
     </div>
     <p class="note">A whole plan with DAY headings becomes one workout per day; a day whose name already exists is updated and keeps its history. A backup file replaces every workout. History copied from the History sheet is added to your sessions with Add or Replace this workout; sessions already here are skipped. Replace all workouts swaps every workout for the pasted plan and keeps your history: exercises with the same name keep their past sessions.</p>`;
   if (w) h += `<div class="row"><button class="btn danger" data-a="delw">${ui.confirm === "delw" ? `Tap again to delete “${esc(w.name)}”` : "Delete this workout"}</button></div>`;
+  if (ui.cloud) h += `
+    <h3>Account</h3>
+    ${ui.user
+      ? `<p class="note">Signed in as ${esc(ui.user)}.</p><div class="row"><button class="btn" data-a="signout">Sign out</button></div>`
+      : `<div class="row"><button class="btn" data-a="signin">Sign in with Google</button></div>`}
+    <p class="note">For now this only signs in; saving your data online comes next.</p>`;
   h += `
     <h3>App</h3>
     <div class="row"><button class="btn" data-a="update">Update app</button></div>
