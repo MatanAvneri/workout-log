@@ -162,7 +162,7 @@ function manageHTML(w, ui) {
   if (ui.cloud) h += `
     <h3>Account</h3>
     ${ui.user
-      ? `<p class="note">Signed in as ${esc(ui.user)}.</p><div class="row"><button class="btn" data-a="signout">Sign out</button></div>`
+      ? `<p class="note">Signed in as ${esc(ui.user)}.</p><div class="row"><button class="btn" data-a="signout">Sign out</button></div>${backupsHTML(ui)}`
       : `<div class="row"><button class="btn" data-a="signin">Sign in with Google</button></div>`}
     <p class="note">Signed in, your workouts and history are also kept in your account and loaded on any phone you sign in on. They stay on this phone too, and the app works offline.</p>`;
   h += `
@@ -170,6 +170,20 @@ function manageHTML(w, ui) {
     <div class="row"><button class="btn" data-a="update">Update app</button></div>
     <p class="note">Loads the newest version of the app. Your workouts and history stay on this phone.</p>`;
   return h;
+}
+
+/** The account's dated copies: one per day, plus one saved just before each restore. */
+function backupsHTML(ui) {
+  if (ui.backups === "loading") return `<p class="note">Loading earlier copies…</p>`;
+  if (!Array.isArray(ui.backups)) return `<div class="row"><button class="btn" data-a="backups">Earlier copies</button></div>`;
+  if (!ui.backups.length) return `<p class="note">No earlier copies yet. One is kept for each day the app saves to your account.</p>`;
+  return `<p class="note">One copy per day, the last 30. Restoring replaces your workouts and history with that copy; what it replaces is kept as a copy too.</p>`
+    + ui.backups.map((id) => {
+      const [, d] = id.match(/^(\d{4}-\d{2}-\d{2})/) || [];
+      const label = niceDate(d || id) + (id.includes("before-restore") ? " · before a restore at " + id.slice(-4, -2) + ":" + id.slice(-2) : "");
+      const sure = ui.confirm === "restore:" + id;
+      return `<p class="sess"><span>${esc(label)}</span><button class="link" data-a="restore" data-id="${esc(id)}">${sure ? "Tap again to restore" : "Restore"}</button></p>`;
+    }).join("");
 }
 
 function niceDate(d) {

@@ -1,8 +1,8 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction } from "./model.js";
+import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
-import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote } from "./cloud.js";
+import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote, saveBackup, listBackups, readBackup, deleteBackup } from "./cloud.js";
 
 const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
 const SYNC = "workout-log-sync"; // { uid, at: last change here, seen: account copy's time when they last matched }
@@ -15,7 +15,7 @@ let meta = {};
 try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
 let syncing = false, syncTimer;
 let dirty = false, saveErr = false, saveTimer, toastTimer, sheetWasOpen = false;
-const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email
+const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
 
 const cur = () => state.workouts.find((w) => w.id === state.active) ?? null;
 const findEx = (id) => cur()?.exercises.find((e) => e.id === id) ?? null;
@@ -55,13 +55,16 @@ async function sync() {
     if (act === "pull") {
       state = normState(JSON.parse(remote.data));
       localStorage.setItem(KEY, JSON.stringify(state));
-      meta = { uid: id, at: remote.at, seen: remote.at };
+      meta = { ...meta, uid: id, at: remote.at, seen: remote.at };
       ui.pick = null;
       render();
     } else if (act === "push") {
-      const at = meta.at || Date.now();
-      await pushRemote(JSON.stringify(state), at);
-      meta = { uid: id, at, seen: at };
+      const at = meta.at || Date.now(), data = JSON.stringify(state);
+      await pushRemote(data, at);
+      meta = { ...meta, uid: id, at, seen: at };
+      saveMeta(); // the main copy is saved even if the dated copy below fails
+      await saveBackup(today(), data, at); // today's dated copy, replaced by each save today
+      if (meta.pruned !== today()) { for (const old of oldBackups(await listBackups())) await deleteBackup(old); meta.pruned = today(); }
     } else meta.uid = id;
     saveMeta();
   } catch (err) {
@@ -112,7 +115,7 @@ function copy(text, done, fallback) {
 function act(a, d) {
   const w = cur(), s = ui.sheet;
   let e = d.id ? findEx(d.id) : null;
-  if (!["delex", "delw", "imprep", "impall", "delsess"].includes(a)) ui.confirm = null;
+  if (!["delex", "delw", "imprep", "impall", "delsess", "restore"].includes(a)) ui.confirm = null;
 
   switch (a) {
     case "day": state.active = d.id; ui.pick = null; changed(); scrollTo(0, 0); break;
@@ -298,6 +301,28 @@ function act(a, d) {
       signIn().then((u) => toast("Signed in as " + (u.email || "your Google account")))
         .catch((err) => toast("Sign-in didn’t finish: " + (err.code || err.message))); // the code helps tell an iPhone pop-up problem apart
       break;
+    case "backups":
+      ui.backups = "loading"; render();
+      listBackups().then((ids) => { ui.backups = ids; render(); })
+        .catch((err) => { ui.backups = null; render(); toast("Couldn’t load the copies: " + err.message); });
+      break;
+    case "restore": {
+      if (ui.confirm !== "restore:" + d.id) { ui.confirm = "restore:" + d.id; render(); break; }
+      ui.confirm = null;
+      const now = new Date(), stamp = today() + "-before-restore-" + String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
+      flush();
+      saveBackup(stamp, JSON.stringify(state), Date.now()) // keep what is being replaced, so a restore can be undone too
+        .then(() => readBackup(d.id))
+        .then((data) => {
+          if (!data) throw new Error("that copy is empty");
+          state = normState(JSON.parse(data));
+          ui.sheet = null; ui.pick = null; ui.backups = null;
+          changed(); // saved here and, a few seconds later, to the account
+          toast("Restored the copy from " + d.id);
+        })
+        .catch((err) => toast("Restore didn’t finish: " + err.message));
+      break;
+    }
     case "signout": signOut().then(() => toast("Signed out")).catch(() => {}); break;
     case "copyall":
       copy(planText(state), "All workouts copied", () => toast("Copying isn’t allowed here. Use Save backup file."));

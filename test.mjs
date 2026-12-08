@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -201,5 +201,12 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.equal(a({ remote: 5, at: 9, seen: 5 }), "push");        // changed here
   assert.equal(a({ remote: 8, at: 9, seen: 5 }), "push");        // both: newest wins
   assert.equal(a({ remote: 9, at: 8, seen: 5 }), "pull");
+}
+
+// dated copies: keep the newest 30, a before-restore copy sorts with its day
+{
+  const ids = Array.from({ length: 33 }, (_, i) => "2026-01-" + String(i + 1).padStart(2, "0")).reverse();
+  assert.deepEqual(oldBackups(ids), ["2026-01-03", "2026-01-02", "2026-01-01"]);
+  assert.deepEqual(oldBackups(["2026-01-02", "2026-01-02-before-restore-0930", "2026-01-01"], 2), ["2026-01-01"]);
 }
 console.log("ok");
