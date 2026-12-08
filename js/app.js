@@ -2,6 +2,7 @@
 import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
+import { FIREBASE, signIn, signOut, watchUser } from "./cloud.js";
 
 const KEY = "workout-log"; // the only place data lives: this phone's localStorage
 const $ = (id) => document.getElementById(id);
@@ -9,7 +10,7 @@ const app = $("app"), layer = $("layer"), toastEl = $("toast");
 
 let state = load();
 let dirty = false, saveErr = false, saveTimer, toastTimer, sheetWasOpen = false;
-const ui = { pick: null, sheet: null, confirm: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}
+const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email
 
 const cur = () => state.workouts.find((w) => w.id === state.active) ?? null;
 const findEx = (id) => cur()?.exercises.find((e) => e.id === id) ?? null;
@@ -246,6 +247,11 @@ function act(a, d) {
       })();
       break;
 
+    case "signin":
+      signIn().then((u) => toast("Signed in as " + (u.email || "your Google account")))
+        .catch((err) => toast("Sign-in didn’t finish: " + (err.code || err.message))); // the code helps tell an iPhone pop-up problem apart
+      break;
+    case "signout": signOut().then(() => toast("Signed out")).catch(() => {}); break;
     case "copyall":
       copy(planText(state), "All workouts copied", () => toast("Copying isn’t allowed here. Use Save backup file."));
       break;
@@ -364,4 +370,5 @@ document.addEventListener("touchend", endDrag);
 document.addEventListener("touchcancel", endDrag);
 
 render();
+watchUser((u) => { ui.user = u ? u.email || "your Google account" : null; render(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); // the app still works without offline support
