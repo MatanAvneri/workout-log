@@ -87,9 +87,9 @@ An exercise can list **machines**: in its edit sheet (Machines, comma-separated)
 
 Finishing the workout saves what was logged, drops the today-only exercises and brings the skipped ones back. They never reach the copied table.
 
-## Account (optional, in progress)
+## Account (optional)
 
-Manage → Account → Sign in with Google signs in through Firebase. For now it only signs in; saving data online comes next. The Firebase config in `js/cloud.js` is public by design. Access is limited by this Firestore rule, so each account reads and writes only its own data:
+Manage → Account → Sign in with Google signs in through Firebase. Signed in, the whole data is also kept as one document in the account (`users/{uid}` in Firestore) and loaded on any phone that signs in. It is saved a few seconds after a change and checked when the app opens or comes back to the front. When both sides changed, the newer one wins; on a phone's first sync, if both this phone and the account have data, the app asks which to keep. The Firebase config in `js/cloud.js` is public by design. Access is limited by this Firestore rule, so each account reads and writes only its own data:
 
 ```
 rules_version = '2';
@@ -112,7 +112,7 @@ service cloud.firestore {
 | `js/io.js` | Import and export |
 | `js/views.js` | HTML for each screen |
 | `js/app.js` | Storage and one handler per button |
-| `js/cloud.js` | Firebase config and Google sign-in |
+| `js/cloud.js` | Firebase config, Google sign-in, reading and writing the account's copy |
 | `sw.js` | Offline cache; add new files to its `FILES` list |
 | `test.mjs` | Logic check |
 

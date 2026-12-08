@@ -1,14 +1,18 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
+import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
-import { FIREBASE, signIn, signOut, watchUser } from "./cloud.js";
+import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote } from "./cloud.js";
 
-const KEY = "workout-log"; // the only place data lives: this phone's localStorage
+const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
+const SYNC = "workout-log-sync"; // { uid, at: last change here, seen: account copy's time when they last matched }
 const $ = (id) => document.getElementById(id);
 const app = $("app"), layer = $("layer"), toastEl = $("toast");
 
 let state = load();
+let meta = {};
+try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
+let syncing = false, syncTimer;
 let dirty = false, saveErr = false, saveTimer, toastTimer, sheetWasOpen = false;
 const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email
 
@@ -29,10 +33,52 @@ function flush() {
   const el = $("status");
   if (el) el.textContent = statusText();
 }
-function touch() { dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500); }
+function saveMeta() { try { localStorage.setItem(SYNC, JSON.stringify(meta)); } catch {} }
+function touch() {
+  dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
+  meta.at = Date.now(); saveMeta();
+  clearTimeout(syncTimer); syncTimer = setTimeout(sync, 3000); // a burst of taps goes up as one save
+}
+
+/** Bring this phone and the account's copy in line. Quiet when signed out or offline; retried on the next change or launch. */
+async function sync() {
+  const id = accountId();
+  if (!id || syncing) return;
+  syncing = true;
+  try {
+    flush();
+    const remote = await pullRemote();
+    let act = syncAction({ remote: remote?.at ?? null, at: meta.at || 0, seen: meta.seen || 0, sameAccount: meta.uid === id,
+      localEmpty: !state.workouts.length && !state.sessions.length });
+    if (act === "ask") act = confirm("Your account already has workouts saved.\n\nOK: use the account's copy on this phone.\nCancel: keep this phone's data and save it to the account.") ? "pull" : "push";
+    if (act === "pull") {
+      state = normState(JSON.parse(remote.data));
+      localStorage.setItem(KEY, JSON.stringify(state));
+      meta = { uid: id, at: remote.at, seen: remote.at };
+      ui.pick = null;
+      render();
+    } else if (act === "push") {
+      const at = meta.at || Date.now();
+      await pushRemote(JSON.stringify(state), at);
+      meta = { uid: id, at, seen: at };
+    } else meta.uid = id;
+    saveMeta();
+  } catch (err) {
+    if (!/fetch|network|load failed/i.test(String(err))) toast("Couldn’t save to your account: " + err.message);
+  } finally {
+    syncing = false;
+    const el = $("status");
+    if (el) el.textContent = statusText();
+  }
+}
 function changed() { touch(); render(); }
-const statusText = () => (saveErr ? "This phone can’t store changes right now." : "Saved on this phone only");
-document.addEventListener("visibilitychange", flush); // don't lose the last tap when the app is closed
+const statusText = () => saveErr ? "This phone can’t store changes right now."
+  : !ui.user ? "Saved on this phone only"
+  : meta.uid === accountId() && (meta.seen || 0) >= (meta.at || 0) ? "Saved on this phone and your account"
+  : "Saved on this phone; account copy updates when online";
+document.addEventListener("visibilitychange", () => { // don't lose the last tap when the app is closed; check the account on return
+  if (document.hidden) { flush(); sync(); } else sync();
+});
 
 /* ---------- rendering ---------- */
 function render() {
@@ -370,5 +416,5 @@ document.addEventListener("touchend", endDrag);
 document.addEventListener("touchcancel", endDrag);
 
 render();
-watchUser((u) => { ui.user = u ? u.email || "your Google account" : null; render(); });
+watchUser((u) => { ui.user = u ? u.email || "your Google account" : null; render(); if (u) sync(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); // the app still works without offline support
