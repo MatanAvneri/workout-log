@@ -95,12 +95,16 @@ Manage → Account → Sign in with Google signs in through Firebase. Signed in,
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{uid} {
+    match /users/{uid}/{rest=**} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
   }
 }
 ```
+
+`{rest=**}` covers the account's main copy and the dated copies under it.
+
+**Earlier copies:** each day the app saves to the account, it also keeps that day's copy in `users/{uid}/backups/{date}`; the last 30 are kept. Manage → Account → Earlier copies lists them, and Restore (two taps) puts one back. What it replaces is saved first as a copy named "before a restore", so a restore can be undone too.
 
 ## Code
 
@@ -112,7 +116,7 @@ service cloud.firestore {
 | `js/io.js` | Import and export |
 | `js/views.js` | HTML for each screen |
 | `js/app.js` | Storage and one handler per button |
-| `js/cloud.js` | Firebase config, Google sign-in, reading and writing the account's copy |
+| `js/cloud.js` | Firebase config, Google sign-in, the account's copy and its dated copies |
 | `sw.js` | Offline cache; add new files to its `FILES` list |
 | `test.mjs` | Logic check |
 | `jsconfig.json` | Type check settings |

@@ -38,12 +38,14 @@ export async function watchUser(cb) {
 export const accountId = () => auth?.currentUser?.uid ?? null;
 
 // The account's copy is one Firestore document, users/{uid}: { data: the whole state as JSON, at: ms }.
+// Dated copies sit under it in users/{uid}/backups/{YYYY-MM-DD}, same fields.
 // Plain REST with the sign-in token; the access rule in the README limits it to its own account.
-async function doc(method, body) {
+/** @param {string} method @param {string} [body] @param {string} [path] below users/{uid}, e.g. "/backups/2026-12-08" */
+async function doc(method, body, path = "", query = "") {
   const u = auth?.currentUser;
   if (!u) throw new Error("Not signed in");
-  const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents/users/${u.uid}`;
-  const r = await fetch(url + (method === "PATCH" ? "?updateMask.fieldPaths=data&updateMask.fieldPaths=at" : ""), {
+  const url = `https://firestore.googleapis.com/v1/projects/${FIREBASE.projectId}/databases/(default)/documents/users/${u.uid}${path}`;
+  const r = await fetch(url + (method === "PATCH" ? "?updateMask.fieldPaths=data&updateMask.fieldPaths=at" : query), {
     method, body, headers: { Authorization: "Bearer " + (await u.getIdToken()), "Content-Type": "application/json" },
   });
   if (r.status === 404) return null;
@@ -56,5 +58,17 @@ export async function pullRemote() {
   return d?.fields?.data ? { data: d.fields.data.stringValue, at: Number(d.fields.at?.integerValue || 0) } : null;
 }
 export async function pushRemote(data, at) {
-  await doc("PATCH", JSON.stringify({ fields: { data: { stringValue: data }, at: { integerValue: String(at) } } }));
+  await doc("PATCH", fieldsOf(data, at));
 }
+
+const fieldsOf = (data, at) => JSON.stringify({ fields: { data: { stringValue: data }, at: { integerValue: String(at) } } });
+/** Save a dated copy, e.g. id "2026-12-08"; saving again the same day replaces it. */
+export async function saveBackup(id, data, at) { await doc("PATCH", fieldsOf(data, at), "/backups/" + id); }
+/** Ids of the dated copies, newest first. */
+export async function listBackups() {
+  const r = await doc("GET", undefined, "/backups", "?pageSize=300&mask.fieldPaths=at");
+  return (r?.documents || []).map((d) => d.name.split("/").pop()).sort().reverse();
+}
+/** The data saved in one dated copy, as JSON text. */
+export async function readBackup(id) { return (await doc("GET", undefined, "/backups/" + id))?.fields?.data?.stringValue ?? null; }
+export async function deleteBackup(id) { await doc("DELETE", undefined, "/backups/" + id); }

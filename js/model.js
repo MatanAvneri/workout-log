@@ -211,3 +211,6 @@ export function syncAction({ remote, at, seen, sameAccount, localEmpty }) {
   if (remoteNew && localNew) return remote > at ? "pull" : "push";
   return remoteNew ? "pull" : localNew ? "push" : "none";
 }
+
+/** Dated copies past the newest `keep` (ids sort by date), to delete. */
+export const oldBackups = (/** @type {string[]} */ ids, keep = 30) => [...ids].sort().reverse().slice(keep);
