@@ -1,7 +1,6 @@
 // HTML for every screen. Pure functions of (state, ui) -> string. Clicks are wired by data-a in app.js.
-import { num, fmt, range, hint, setsText, setCount, machineOf } from "./model.js";
+import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock } from "./model.js";
 const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
-const live = (e) => !e.skip;
 import { tableText } from "./io.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -40,21 +39,18 @@ function exerciseHTML(e, pick) {
     : `<div class="wt txt"><button class="val" data-a="edit" data-id="${id}">${esc(e.weight || "Set weight")}</button></div>`;
 
   let sets = "";
-  const count = setCount(e);
+  const count = setCount(e), prev = lastTime(e);
   for (let i = 0; i < count; i++) {
     const r = e.today[i];
     const cls = ["set", r == null ? "empty" : r >= e.max ? "top" : r < e.min && !e.todayWs[i] ? "low" : "", picking && pick.set === i ? "on" : ""].join(" ");
     sets += `<button class="${cls}" data-a="set" data-id="${id}" data-i="${i}" aria-label="Set ${i + 1}${r == null ? ", not logged" : ", " + r + " reps"}">
-      <small>Set ${i + 1}${e.todayWs[i] ? " · " + esc(e.todayWs[i]) : ""}${e.todayNotes[i] ? " ✎" : ""}</small><span class="num">${r ?? "–"}</span></button>`;
+      <small>Set ${i + 1}${e.todayWs[i] ? " · " + esc(e.todayWs[i]) : ""}${e.todayNotes[i] ? " ✎" : ""}</small><span class="num">${r ?? prev?.r[i] ?? "–"}</span></button>`;
   }
   if (count < 10) sets += `<button class="set more" data-a="addset" data-id="${id}" aria-label="Add a set for today">+</button>`;
 
   let picker = "";
   if (picking) {
-    for (let k = 1; k <= 40; k++)
-      picker += `<button class="num${k >= e.min && k <= e.max ? " goal" : ""}" data-a="rep" data-n="${k}">${k}</button>`;
-    picker = `<div class="pick" id="pick">${picker}<button class="clear" data-a="rep" data-n="">Clear</button></div>
-      <label class="setw">Different weight for set ${pick.set + 1}
+    picker = `<label class="setw">Different weight for set ${pick.set + 1}
         <input type="${n != null ? "number" : "text"}" inputmode="decimal" step="any" min="0" data-sw="${id}" data-i="${pick.set}"
           value="${esc(e.todayWs[pick.set] ?? "")}" placeholder="${esc(e.todayWs[pick.set - 1] ?? e.weight)}"></label>
       ${count > 1 ? `<button class="link drop" data-a="delset" data-id="${id}">Remove set ${pick.set + 1} for today</button>` : ""}`;
@@ -88,15 +84,67 @@ function exerciseHTML(e, pick) {
 /** Everything that floats above the list: the Finish bar and the open sheet. `fresh` animates the sheet in. */
 export function layerHTML(state, w, ui, fresh) {
   let h = "";
-  const logged = w?.exercises.some((e) => live(e) && e.today.some((x) => x != null));
-  if (logged && !ui.sheet) h += `<div class="bar glass"><button class="primary" data-a="finish">Finish workout</button></div>`;
+  if (!ui.sheet) {
+    const { done, total } = tally(w), pad = ui.pick && padHTML(w, ui.pick);
+    const dock = (ui.rest ? restHTML(ui.rest) : "") + (pad || (done ? `<div class="bar glass"><button class="primary" data-a="finish">Finish workout · ${done} of ${total} sets</button></div>` : ""));
+    if (dock) h += `<div class="dock">${dock}</div>`;
+  }
   if (ui.sheet) {
     const t = ui.sheet.type;
-    const body = t === "history" ? historyHTML(state) : t === "sess" ? sessHTML(ui) : t === "edit" ? editHTML(w, ui) : manageHTML(w, ui);
+    const body = t === "history" ? historyHTML(state) : t === "sess" ? sessHTML(ui) : t === "edit" ? editHTML(w, ui) : t === "done" ? doneHTML(ui.sheet.sum) : manageHTML(w, ui);
     if (body) h += `<div class="veil${fresh ? " fresh" : ""}" data-a="veil"><div class="sheet glass" role="dialog" aria-modal="true">${body}</div></div>`;
   }
   return h;
 }
+
+/** The rep pad: 1-40 within thumb reach, the target range tinted and last time's reps ringed. */
+function padHTML(w, pick) {
+  const e = w?.exercises.find((x) => x.id === pick.ex);
+  if (!e) return "";
+  const i = pick.set, now = e.today[i], last = lastTime(e)?.r[i];
+  let keys = "";
+  for (let k = 1; k <= 40; k++)
+    keys += `<button class="num${k >= e.min && k <= e.max ? " goal" : ""}${k === last ? " last" : ""}${k === now ? " cur" : ""}" data-a="rep" data-n="${k}"${k === last ? ' aria-label="' + k + ', last time"' : ""}>${k}</button>`;
+  return `<div class="pad glass" role="group" aria-label="Reps for set ${i + 1}">
+    <p class="pad-h"><span><b>${esc(e.name)}</b> · Set ${i + 1}${last != null ? " · last time " + last : ""}</span>
+      ${now != null ? `<button class="link" data-a="rep" data-n="">Clear</button>` : ""}<button class="link" data-a="unpick">Done</button></p>
+    <div class="keys">${keys}</div></div>`;
+}
+
+/** Rest countdown; app.js updates its text and bar every quarter second. */
+function restHTML(r) {
+  if (r.over) return `<div class="rest over glass" id="rest" role="status"><span class="t">Rest over</span><button data-a="restskip">OK</button></div>`;
+  const left = Math.max(0, Math.ceil((r.until - Date.now()) / 1000));
+  return `<div class="rest glass" id="rest" role="timer" style="--p:${(100 * left / r.total).toFixed(1)}%">
+    <span class="t">Rest <b class="num">${clock(left)}</b></span>
+    <button data-a="restadd" data-s="-15" aria-label="15 seconds less">−15</button>
+    <button data-a="restadd" data-s="30" aria-label="30 seconds more">+30</button>
+    <button data-a="restskip">Skip</button></div>`;
+}
+
+function doneHTML(sum) {
+  let h = sheetTitle("Workout saved") + `<p class="note">${sum.exercises} exercise${sum.exercises === 1 ? "" : "s"}, ${sum.sets} set${sum.sets === 1 ? "" : "s"}.</p>`;
+  if (sum.items.length) h += `<h3>Better than last time</h3>` + sum.items.map((x) => sessRow(x.n, x.text, "")).join("");
+  else h += `<p class="note">Same as last time across the board. Steady counts too.</p>`;
+  return h;
+}
+
+/** Top weight per session, oldest to newest. The History list below it is the table view. */
+function chartHTML(log) {
+  const pts = log.map((l) => ({ d: l.d, v: topWeight(l) })).filter((p) => p.v > -Infinity).reverse();
+  if (pts.length < 2) return "";
+  const vs = pts.map((p) => p.v), lo = Math.min(...vs), hi = Math.max(...vs);
+  const W = 320, H = 96, x = (i) => 12 + (i * (W - 24)) / (pts.length - 1);
+  const y = (v) => (hi === lo ? H / 2 : H - 14 - ((v - lo) / (hi - lo)) * (H - 28));
+  const xy = pts.map((p, i) => x(i).toFixed(1) + "," + y(p.v).toFixed(1));
+  const dots = pts.map((p, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="4"><title>${esc(niceDate(p.d))}: ${fmt(p.v)}</title></circle>`).join("");
+  const a = pts[0], b = pts[pts.length - 1];
+  return `<h3>Top weight</h3><div class="chart">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Top weight over the last ${pts.length} sessions, from ${fmt(a.v)} to ${fmt(b.v)}">
+      <polyline points="${xy.join(" ")}"/>${dots}</svg>
+    <p class="axis"><span>${esc(shortDate(a.d))} · <b>${fmt(a.v)}</b></span><span>${esc(shortDate(b.d))} · <b>${fmt(b.v)}</b></span></p></div>`;
+}
+const shortDate = (d) => { const t = new Date(d + "T12:00:00"); return isNaN(t.getTime()) ? d : t.toLocaleDateString(undefined, { day: "numeric", month: "short" }); };
 
 const sheetTitle = (t) => `<h2>${t}<button class="link" data-a="close">Done</button></h2>`;
 
@@ -115,6 +163,7 @@ function editHTML(w, ui) {
       <label>Reps from<input type="number" id="f-min" inputmode="numeric" value="${e.min}"></label>
       <label>Reps to<input type="number" id="f-max" inputmode="numeric" value="${e.max}"></label>
     </div>
+    <label>Rest between sets, in seconds (0 for no timer)<input type="number" id="f-rest" inputmode="numeric" value="${e.rest}"></label>
     <label>Kind<select id="f-tag">
       <option value="">Main lift</option>
       <option value="warmup"${e.tag === "warmup" ? " selected" : ""}>Warm-up</option>
@@ -133,6 +182,7 @@ function editHTML(w, ui) {
       <button class="btn" data-a="swap">Swap for today</button>
       <button class="btn" data-a="skip">Skip today</button>
     </div><p class="note">Both last for this session only; finishing the workout brings the exercise back.</p>`;
+    h += chartHTML(e.log);
     if (e.log.length) h += `<h3>History</h3>` + e.log.slice(0, 8).map((l) => sessRow(l.d + (l.m ? " · " + l.m : ""), setsText(l.r || [], l.ws, l.w), notesLine(l.notes))).join("");
   }
   return h;

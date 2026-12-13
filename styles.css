@@ -74,7 +74,7 @@ main { max-width: 560px; margin: 0 auto; padding: calc(var(--top) + 12px) 16px c
   display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none;
   margin: 14px 0 16px; padding: 4px; border-radius: 999px;
 }
-.days::-webkit-scrollbar, .pick::-webkit-scrollbar { display: none; }
+.days::-webkit-scrollbar { display: none; }
 .day { flex: none; height: 38px; padding: 0 16px; border-radius: 999px; font-weight: 600; font-size: 15px; }
 .day .n { margin-right: 6px; opacity: .55; font-variant-numeric: tabular-nums; }
 .day[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px var(--tint); }
@@ -101,7 +101,7 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .set { height: 58px; border-radius: 16px; background: var(--fill); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
 .set small { font-size: 11px; font-weight: 600; color: var(--mute); }
 .set .num { font-size: 24px; margin-top: 3px; }
-.set.empty .num { color: var(--mute); opacity: .45; }
+.set.empty .num { color: var(--mute); opacity: .45; } /* last time's reps, as a guide */
 .set.top { background: var(--upbg); color: var(--up); }
 .set.low { background: var(--lowbg); color: var(--low); }
 .set.top small, .set.low small { color: inherit; }
@@ -109,10 +109,6 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .set.more { background: none; border: 1.5px dashed var(--rule); color: var(--accent); font-size: 26px; font-weight: 500; }
 .link.drop { display: block; margin-top: 6px; min-height: 36px; font-size: 15px; color: var(--mute); }
 
-/* rep picker: bleeds to the card edges so it reads as a scroller */
-.pick { position: relative; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 12px -16px 0; padding: 2px 16px 4px; }
-.pick button { flex: none; min-width: 48px; height: 48px; padding: 0 12px; border-radius: 999px; background: var(--fill); font-size: 21px; }
-.pick .goal { background: var(--tint); color: var(--accent); }
 .machines { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .mach { height: 30px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 500; }
 .mach[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
@@ -121,7 +117,6 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .sess i { flex-basis: 100%; font-style: normal; font-size: 13px; color: var(--mute); }
 .setw { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 0; }
 .setw input { width: 110px; height: 40px; padding: 0 10px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); font-size: 17px; text-align: center; }
-.pick .clear { font-size: 14px; font-weight: 600; color: var(--mute); padding: 0 16px; }
 
 .hint { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 14px; color: var(--mute); }
 .hint p { flex: 1; }
@@ -135,10 +130,37 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .empty-state h2 { margin: 0 0 6px; font-size: 22px; font-weight: 700; }
 .empty-state p { margin-bottom: 20px; color: var(--mute); }
 
-/* ---------- floating: finish bar, toast ---------- */
-.bar { position: fixed; z-index: 6; left: 16px; right: 16px; bottom: calc(var(--bottom) + 12px); max-width: 528px; margin: 0 auto; padding: 6px; border-radius: 999px; }
+/* ---------- floating: the dock (rest timer, rep pad, finish bar) and the toast ---------- */
+.dock { position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(var(--bottom) + 12px); max-width: 536px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+.bar { padding: 6px; border-radius: 999px; }
 .primary { width: 100%; height: 50px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-weight: 600; font-size: 17px; }
-.toast { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); bottom: calc(var(--bottom) + 88px); max-width: 90%; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; text-align: center; }
+.toast { position: fixed; z-index: 30; left: 50%; transform: translateX(-50%); top: calc(var(--top) + 12px); max-width: 90%; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px; text-align: center; }
+
+body.picking main { padding-bottom: calc(var(--bottom) + 400px); } /* room to scroll the last card above the pad */
+.pad { padding: 6px 8px 8px; border-radius: 24px; }
+.pad-h { display: flex; align-items: center; gap: 4px; padding: 0 6px 4px; font-size: 14px; color: var(--mute); }
+.pad-h span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-h b { color: var(--ink); font-weight: 600; }
+.pad-h .link { font-size: 16px; padding: 0 8px; }
+.keys { display: grid; grid-template-columns: repeat(8, 1fr); gap: 5px; }
+.keys button { height: 44px; border-radius: 12px; background: var(--fill); font-size: 19px; }
+.keys .goal { background: var(--tint); color: var(--accent); }
+.keys .last { box-shadow: inset 0 0 0 2px var(--accent); }
+.keys .cur { background: var(--accent); color: var(--on-accent); }
+
+.rest { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 18px; border-radius: 999px; }
+.rest::before { content: ""; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); background: var(--tint); z-index: -1; transition: width .25s linear; }
+.rest .t { flex: 1; font-weight: 600; }
+.rest .t b { font-size: 20px; margin-left: 4px; }
+.rest button { height: 38px; min-width: 52px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--accent); font-weight: 600; }
+.rest.over { background: var(--upbg); color: var(--up); }
+.rest.over button { background: var(--up); color: var(--on-accent); }
+
+.chart svg { display: block; width: 100%; height: auto; margin-top: 4px; }
+.chart polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart circle { fill: var(--accent); stroke: var(--glass-thick); stroke-width: 2; }
+.axis { display: flex; justify-content: space-between; padding: 2px 4px 0; font-size: 13px; color: var(--mute); }
+.axis b { color: var(--ink); font-weight: 600; }
 
 /* ---------- bottom sheet ---------- */
 .veil { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-end; justify-content: center; background: var(--shade); }

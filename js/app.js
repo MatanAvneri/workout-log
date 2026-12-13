@@ -1,5 +1,5 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
+import { normState, normEx, num, fmt, today, uid, finish, summary, tally, clock, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { appHTML, layerHTML } from "./views.js";
 import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote, saveBackup, listBackups, readBackup, deleteBackup } from "./cloud.js";
@@ -15,7 +15,7 @@ let meta = {};
 try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
 let syncing = false, syncTimer;
 let dirty = false, saveErr = false, saveTimer, toastTimer, sheetWasOpen = false;
-const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
+const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null, rest: null }; // pick: {ex, set}; rest: {until, total, over?}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
 
 const cur = () => state.workouts.find((w) => w.id === state.active) ?? null;
 const findEx = (id) => cur()?.exercises.find((e) => e.id === id) ?? null;
@@ -81,7 +81,7 @@ const statusText = () => saveErr ? "This phone can’t store changes right now."
   : meta.uid === accountId() && (meta.seen || 0) >= (meta.at || 0) ? "Saved on this phone and your account"
   : "Saved on this phone; account copy updates when online";
 document.addEventListener("visibilitychange", () => { // don't lose the last tap when the app is closed; check the account on return
-  if (document.hidden) { flush(); sync(); } else sync();
+  if (document.hidden) { flush(); sync(); } else { sync(); render(); } // render: catch up the rest timer and keep the screen on again
 });
 
 /* ---------- rendering ---------- */
@@ -91,14 +91,68 @@ function render() {
   app.innerHTML = appHTML(state, w, ui, statusText());
   const days = app.querySelector(".days");
   if (days) days.scrollLeft = daysX;
-  const goals = app.querySelectorAll("#pick .goal");
-  if (goals.length) { // the picker holds 1-40; open it centred on the target range
-    const pick = goals[0].parentNode, a = goals[0], b = goals[goals.length - 1];
-    pick.scrollLeft = (a.offsetLeft + b.offsetLeft + b.offsetWidth - pick.clientWidth) / 2;
-  }
   layer.innerHTML = layerHTML(state, w, ui, !!ui.sheet && !sheetWasOpen);
   sheetWasOpen = !!ui.sheet;
   document.body.classList.toggle("locked", sheetWasOpen);
+  const pad = !ui.sheet && layer.querySelector(".pad");
+  document.body.classList.toggle("picking", !!pad);
+  if (pad) { // keep the picked set and its note field in view above the pad
+    const el = app.querySelector(".note-in") || app.querySelector(".set.on");
+    const below = el ? el.getBoundingClientRect().bottom + 12 - pad.closest(".dock").getBoundingClientRect().top : 0; // the dock: pad plus rest timer
+    if (below > 0) scrollBy(0, below); // instant: a smooth scroll is cut short by the next tap's render
+  }
+  keepAwake(tally(w).done > 0 || !!ui.rest);
+}
+
+/* ---------- keep the screen on during a session ---------- */
+let lock = null; // the WakeLockSentinel, or "asking" while the request is out
+function keepAwake(on) {
+  if (on && !lock && !document.hidden && navigator.wakeLock) {
+    lock = "asking";
+    navigator.wakeLock.request("screen")
+      .then((l) => { lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; }); }) // the phone drops it when the app is hidden
+      .catch(() => (lock = null));
+  } else if (!on && lock && lock !== "asking") { lock.release().catch(() => {}); lock = null; }
+}
+
+/* ---------- rest timer ---------- */
+// ponytail: runs only while the app is open (the screen is kept on for it); a web app can't ring on a locked phone.
+let restTick, audio;
+function startRest(secs) {
+  if (!secs) return;
+  try { audio ??= new AudioContext(); audio.resume(); } catch {} // created on this tap, so iOS lets the end beep play
+  ui.rest = { until: Date.now() + secs * 1000, total: secs };
+  clearInterval(restTick);
+  restTick = setInterval(tickRest, 250);
+}
+function tickRest() {
+  const r = ui.rest, el = $("rest");
+  if (!r || r.over) { clearInterval(restTick); return; }
+  const left = Math.ceil((r.until - Date.now()) / 1000);
+  if (left <= 0) {
+    r.over = true;
+    beep();
+    render();
+    setTimeout(() => { if (ui.rest === r) { ui.rest = null; render(); } }, 10000);
+    return;
+  }
+  if (!el) return;
+  el.querySelector(".t b").textContent = clock(left);
+  el.style.setProperty("--p", ((100 * left) / r.total).toFixed(1) + "%");
+}
+function beep() {
+  navigator.vibrate?.(400); // Android; iPhones don't vibrate from the web
+  if (!audio) return;
+  const t = audio.currentTime;
+  for (const k of [0, 0.3, 0.6]) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 880;
+    g.gain.setValueAtTime(0.3, t + k);
+    g.gain.exponentialRampToValueAtTime(0.001, t + k + 0.2);
+    o.connect(g).connect(audio.destination);
+    o.start(t + k);
+    o.stop(t + k + 0.22);
+  }
 }
 function toast(text) {
   toastEl.textContent = text;
@@ -153,6 +207,7 @@ function act(a, d) {
       while (e.todayWs.length < n) e.todayWs.push(null);
       // first log of a set with no weight of its own: it carries on from the set before (drop sets)
       if (d.n !== "" && e.today[i] == null && e.todayWs[i] == null && i > 0) e.todayWs[i] = e.todayWs[i - 1];
+      if (d.n !== "" && e.today[i] == null) startRest(e.rest); // a new set logged, not a correction
       e.today[i] = d.n === "" ? null : +d.n;
       if (d.n === "") { e.todayWs[i] = null; e.todayNotes[i] = null; } // Clear also drops that set's own weight and note
       if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
@@ -178,19 +233,23 @@ function act(a, d) {
       break;
     case "finish": {
       if (!w) break;
-      const c = finish(state, w);
-      ui.pick = null;
+      const sum = summary(w);
+      finish(state, w);
+      ui.pick = null; ui.rest = null;
+      ui.sheet = { type: "done", sum };
       changed();
-      toast("Workout saved: " + c + " exercise" + (c === 1 ? "" : "s"));
       break;
     }
+    case "unpick": ui.pick = null; render(); break;
+    case "restadd": if (ui.rest && !ui.rest.over) { ui.rest.until += +d.s * 1000; ui.rest.total = Math.max(ui.rest.total + +d.s, 1); tickRest(); } break;
+    case "restskip": ui.rest = null; render(); break;
 
     case "saveex": {
       const t = s && w && (s.isNew ? s.draft : findEx(s.id));
       if (!t) break;
       const f = normEx({
         ...t, name: val("f-name").trim() || "Exercise", tag: val("f-tag"), weight: val("f-weight").trim(),
-        step: val("f-step"), sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"),
+        step: val("f-step"), rest: val("f-rest"), sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"),
       });
       if (s.isNew) { f.temp = s.swap || !!$("f-temp")?.checked; if (f.temp) borrowHistory(state, f); }
       f.todayN = null; // a new plan count replaces today's
