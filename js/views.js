@@ -1,5 +1,5 @@
 // HTML for every screen. Pure functions of (state, ui) -> string. Clicks are wired by data-a in app.js.
-import { num, fmt, range, hint, repsText, setCount, machineOf } from "./model.js";
+import { num, fmt, range, hint, setsText, setCount, machineOf } from "./model.js";
 const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 const live = (e) => !e.skip;
 import { tableText } from "./io.js";
@@ -133,7 +133,7 @@ function editHTML(w, ui) {
       <button class="btn" data-a="swap">Swap for today</button>
       <button class="btn" data-a="skip">Skip today</button>
     </div><p class="note">Both last for this session only; finishing the workout brings the exercise back.</p>`;
-    if (e.log.length) h += `<h3>History</h3>` + e.log.slice(0, 8).map((l) => sessRow(l.d + (l.m ? " · " + l.m : ""), repsText(l.r || [], l.ws) + " at " + l.w, notesLine(l.notes))).join("");
+    if (e.log.length) h += `<h3>History</h3>` + e.log.slice(0, 8).map((l) => sessRow(l.d + (l.m ? " · " + l.m : ""), setsText(l.r || [], l.ws, l.w), notesLine(l.notes))).join("");
   }
   return h;
 }
@@ -220,7 +220,7 @@ function historyHTML(state) {
   h += `<div class="row"><button class="btn" data-a="copyhist">Copy all history</button></div>`;
   state.sessions.forEach((x, i) => {
     h += `<h3><span>${esc(niceDate(x.d))} · ${esc(x.name)}</span><span><button class="link" data-a="editsess" data-i="${i}">Edit</button> <button class="link" data-a="copysess" data-i="${i}">Copy</button></span></h3>`;
-    h += x.items.map((it) => sessRow(it.n + (it.m ? " · " + it.m : ""), repsText(it.r, it.ws) + (it.w ? " at " + it.w : ""), notesLine(it.notes))).join("");
+    h += x.items.map((it) => sessRow(it.n + (it.m ? " · " + it.m : ""), setsText(it.r, it.ws, it.w), notesLine(it.notes))).join("");
   });
   return h;
 }
