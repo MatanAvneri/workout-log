@@ -164,7 +164,7 @@ export function parseImport(text) {
 export function keepHistory(fresh, old) {
   for (const x of fresh) {
     const o = old.find((o) => o.name.toLowerCase() === x.name.toLowerCase());
-    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; if (!x.machines.length) x.machines = o.machines; }
+    if (o) { x.last = o.last; x.log = o.log; x.step = o.step; x.rest = o.rest; if (!x.machines.length) x.machines = o.machines; }
   }
 }
 

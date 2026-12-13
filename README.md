@@ -73,6 +73,14 @@ Shown under each exercise once every set is logged, or from the last session. Wa
 
 The + after the sets adds a set for today, and Remove set under the rep picker drops one; the plan keeps its set count. A set can be given its own weight under the rep picker (a drop set). The sets after it start from that weight. It is saved with the session and left out of the rule above.
 
+## During a workout
+
+- **Rep pad.** Tap a set and a pad of 1–40 opens at the bottom of the screen, within thumb reach. The target range is tinted, and last time's reps for that set are ringed. Logging a set moves on to the next empty one. Empty sets show last time's reps faintly.
+- **Rest timer.** Logging a new set starts a countdown above the pad (90 seconds unless the exercise's edit sheet says otherwise; 0 turns it off), with −15, +30 and Skip. It beeps when it ends.
+- **Screen stays on** while a session has sets logged, so the timer stays visible without unlocking the phone. A web app can't ring on a locked phone.
+- **Finish workout** shows how many sets are done, and finishing shows what went up since last time: more weight, more reps, or a best weight yet.
+- **Top weight chart.** An exercise's edit sheet shows its top weight per session above its History.
+
 ## Changing a session
 
 Tap an exercise's name to edit it. For today only you can:

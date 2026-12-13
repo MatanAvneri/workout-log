@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText, progress, summary, tally, clock, lastTime } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -211,4 +211,28 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
 }
 assert.equal(setsText([10, 8], [null, "40"], "50"), "10 @50, 8 @40"); // every set shows its weight
 assert.equal(setsText([10], [], ""), "10");
+{ // finish summary, set tally, rest clock
+  const e = normEx({ name: "Row", weight: "50", min: 8, max: 12, sets: 3, last: { d: "2026-01-02", w: "50", r: [10, 10, 9] },
+    log: [{ d: "2026-01-02", w: "50", r: [10, 10, 9] }, { d: "2026-01-01", w: "55", r: [6, 6, 6] }] });
+  assert.equal(e.rest, 90);
+  assert.equal(normEx({ rest: "0" }).rest, 0);
+  e.today = [10, 11, 9];
+  assert.equal(progress(e), "1 more rep than last time");
+  e.today = [10, 10, 8];
+  assert.equal(progress(e), null);
+  e.todayW = "52.5";
+  assert.equal(progress(e), "Up 2.5 since last time"); // above last time, not above the best (55)
+  e.todayW = "57.5";
+  assert.equal(progress(e), "Best weight yet: 57.5");
+  e.todayW = null; e.today = [10, 10]; e.todayWs = [null, "60"];
+  assert.equal(progress(e), "Best weight yet: 60"); // a drop set at a heavier weight counts too
+  assert.equal(progress(normEx({ today: [8] })), "First time logged");
+  const w = { id: "w", name: "A", exercises: [e, normEx({ sets: 4 }), normEx({ today: [5], skip: true })] };
+  assert.deepEqual(tally(w), { done: 2, total: 7 }); // skipped exercises don't count
+  const sum = summary(w);
+  assert.deepEqual([sum.exercises, sum.sets, sum.items.length], [1, 2, 1]);
+  assert.equal(clock(95), "1:35");
+  assert.equal(clock(5), "0:05");
+  assert.equal(lastTime(normEx({})), null);
+}
 console.log("ok");
