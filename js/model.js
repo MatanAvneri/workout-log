@@ -41,6 +41,8 @@ const listOf = (x) => [...new Set((Array.isArray(x) ? x : String(x ?? "").split(
 
 // "12, 10 @40, 8 @30": reps, with the weight of any set done at a different weight.
 export const repsText = (r, ws) => r.map((x, i) => (ws?.[i] ? `${x} @${ws[i]}` : x)).join(", ");
+/** For display: every set with its weight, since the weight can change between sessions. */
+export const setsText = (r, ws, w) => r.map((x, i) => (ws?.[i] || w ? `${x} @${ws?.[i] || w}` : x)).join(", ");
 /** The sets logged so far today, with any per-set weights lined up to them. */
 function logged(e) {
   const r = [], ws = [], notes = [];
@@ -178,7 +180,7 @@ export function hint(e) {
   }
   else return null;
 
-  const line = lead + ": " + repsText(src.r, src.ws) + (src.w ? " at " + src.w : "") + ".";
+  const line = lead + ": " + setsText(src.r, src.ws, src.w) + ".";
   if (String(src.w) !== String(e.weight)) return { tone: "", text: line + " Now set to " + e.weight + "." };
 
   // sets done at a different weight (drop sets) don't count towards progression

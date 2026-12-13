@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -20,7 +20,7 @@ assert.equal(hint(ex({ weight: "light", today: [12, 12, 12] })).to, undefined);
 // drop sets: a set done at its own weight is recorded, and ignored by the progression rule
 const drop = ex({ today: [12, 12, 6], todayWs: [null, null, "40"] });
 assert.equal(hint(drop).to, "51");
-assert.match(hint(drop).text, /12, 12, 6 @40 at 50/);
+assert.match(hint(drop).text, /12 @50, 12 @50, 6 @40\./);
 const ds = normState({ workouts: [{ id: "w", name: "Heavy", exercises: [drop] }] });
 finish(ds, ds.workouts[0]);
 assert.deepEqual(ds.sessions[0].items[0].ws, [null, null, "40"]);
@@ -128,7 +128,7 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.equal(machineOf(e), "Seated"); // last machine is the default next time
   e.todayM = "Cable"; e.today = [9, 9]; finish(s, w);
   e.todayM = "Seated";
-  assert.match(hint(e).text, /^Last time on Seated: 12, 12/);
+  assert.match(hint(e).text, /^Last time on Seated: 12 @\d+, 12 @/);
   const text = historyText(s);
   assert.match(text.split("\n")[0], /Machine\tNote$/);
   const back = parseHistory(text); // same day + workout: both sessions come back as one
@@ -209,4 +209,6 @@ function state0() { return normState({ sessions: [{ d: "x", items: null }] }); }
   assert.deepEqual(oldBackups(ids), ["2026-01-03", "2026-01-02", "2026-01-01"]);
   assert.deepEqual(oldBackups(["2026-01-02", "2026-01-02-before-restore-0930", "2026-01-01"], 2), ["2026-01-01"]);
 }
+assert.equal(setsText([10, 8], [null, "40"], "50"), "10 @50, 8 @40"); // every set shows its weight
+assert.equal(setsText([10], [], ""), "10");
 console.log("ok");
