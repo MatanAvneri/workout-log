@@ -112,7 +112,7 @@ input.val::-webkit-inner-spin-button, input.val::-webkit-outer-spin-button { -we
 .machines { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .mach { height: 30px; padding: 0 12px; border-radius: 999px; background: var(--fill); color: var(--ink); font-size: 14px; font-weight: 500; }
 .mach[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
-.note-in { display: block; width: 100%; height: 40px; margin-top: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); font-size: 15px; }
+.note-in { display: block; width: 100%; height: 40px; margin-top: 10px; padding: 0 12px; border: 0; border-radius: 12px; background: var(--fill); color: var(--ink); font-size: 16px; } /* 16px or more: iOS zooms into smaller fields and stays zoomed, which sets the dock adrift */
 .sess { flex-wrap: wrap; }
 .sess i { flex-basis: 100%; font-style: normal; font-size: 13px; color: var(--mute); }
 .setw { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; padding: 0; }
@@ -182,7 +182,7 @@ label { display: block; margin-top: 12px; padding: 0 4px; font-size: 13px; color
   display: block; width: calc(100% + 8px); margin: 6px -4px 0; padding: 12px 14px;
   border: 0; border-radius: 12px; background: var(--raised); color: var(--ink); font-size: 16px; /* 16px stops iOS zooming on focus */
 }
-.sheet textarea { min-height: 120px; font-size: 14px; white-space: pre; overflow: auto; width: 100%; margin: 0; }
+.sheet textarea { min-height: 120px; font-size: 16px; white-space: pre; overflow: auto; width: 100%; margin: 0; }
 input[type=file] { margin-top: 10px; font-size: 14px; max-width: 100%; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
