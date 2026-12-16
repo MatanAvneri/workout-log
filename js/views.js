@@ -1,5 +1,5 @@
 // HTML for every screen. Pure functions of (state, ui) -> string. Clicks are wired by data-a in app.js.
-import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock } from "./model.js";
+import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock, duration } from "./model.js";
 const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 import { tableText } from "./io.js";
 
@@ -123,7 +123,7 @@ function restHTML(r) {
 }
 
 function doneHTML(sum) {
-  let h = sheetTitle("Workout saved") + `<p class="note">${sum.exercises} exercise${sum.exercises === 1 ? "" : "s"}, ${sum.sets} set${sum.sets === 1 ? "" : "s"}.</p>`;
+  let h = sheetTitle("Workout saved") + `<p class="note">${sum.exercises} exercise${sum.exercises === 1 ? "" : "s"}, ${sum.sets} set${sum.sets === 1 ? "" : "s"}${sum.min ? ", " + duration(sum.min) : ""}.</p>`;
   if (sum.items.length) h += `<h3>Better than last time</h3>` + sum.items.map((x) => sessRow(x.n, x.text, "")).join("");
   else h += `<p class="note">Same as last time across the board. Steady counts too.</p>`;
   return h;
@@ -269,7 +269,7 @@ function historyHTML(state) {
   if (!state.sessions.length) return h + `<p class="note">No sessions yet. Log your sets and tap Finish workout, and each session is listed here.</p>`;
   h += `<div class="row"><button class="btn" data-a="copyhist">Copy all history</button></div>`;
   state.sessions.forEach((x, i) => {
-    h += `<h3><span>${esc(niceDate(x.d))} · ${esc(x.name)}</span><span><button class="link" data-a="editsess" data-i="${i}">Edit</button> <button class="link" data-a="copysess" data-i="${i}">Copy</button></span></h3>`;
+    h += `<h3><span>${esc(niceDate(x.d))} · ${esc(x.name)}${x.min ? " · " + duration(x.min) : ""}</span><span><button class="link" data-a="editsess" data-i="${i}">Edit</button> <button class="link" data-a="copysess" data-i="${i}">Copy</button></span></h3>`;
     h += x.items.map((it) => sessRow(it.n + (it.m ? " · " + it.m : ""), setsText(it.r, it.ws, it.w), notesLine(it.notes))).join("");
   });
   return h;

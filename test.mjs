@@ -1,6 +1,6 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText, progress, summary, tally, clock, lastTime } from "./js/model.js";
+import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText, progress, summary, tally, clock, lastTime, minutes, duration } from "./js/model.js";
 import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
@@ -235,4 +235,22 @@ assert.equal(setsText([10], [], ""), "10");
   assert.equal(clock(5), "0:05");
   assert.equal(lastTime(normEx({})), null);
 }
+{ // workout duration: first set to Finish, kept on the session and through load and edit
+  const st = normState({ workouts: [{ name: "A", exercises: [{ name: "Row", weight: "40", today: [10] }] }] }), w = st.workouts[0];
+  assert.equal(minutes(w), 0);
+  w.started = Date.now() - 52 * 60000;
+  assert.equal(minutes(w), 52);
+  assert.equal(minutes(w, w.started + 301 * 60000), 0); // left open overnight
+  assert.equal(summary(w).min, 52);
+  finish(st, w);
+  assert.equal(st.sessions[0].min, 52);
+  assert.equal(w.started, null);
+  assert.equal(normState(JSON.parse(JSON.stringify(st))).sessions[0].min, 52);
+  replaceSession(st, 0, sessionFrom(sessionForm(st.sessions[0])));
+  assert.equal(st.sessions[0].min, 52);
+  assert.equal(duration(52), "52 min");
+  assert.equal(duration(75), "1 h 15 min");
+  assert.equal(duration(120), "2 h");
+}
+
 console.log("ok");

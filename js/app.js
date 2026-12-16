@@ -212,6 +212,7 @@ function act(a, d) {
       if (d.n === "") { e.todayWs[i] = null; e.todayNotes[i] = null; } // Clear also drops that set's own weight and note
       if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
       else if (e.todayW == null) e.todayW = e.weight;
+      if (w) w.started = tally(w).done ? w.started || Date.now() : null; // the clock starts at the first set
       // move on to the next empty set, wrapping round
       let next = -1;
       if (d.n !== "") for (let k = 1; k <= n && next < 0; k++) if (e.today[(i + k) % n] == null) next = (i + k) % n;
@@ -228,6 +229,7 @@ function act(a, d) {
     case "delset":
       if (!e || ui.pick?.ex !== e.id) break;
       removeSet(e, ui.pick.set);
+      if (w && !tally(w).done) w.started = null;
       ui.pick = null;
       changed();
       break;
