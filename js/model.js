@@ -10,9 +10,9 @@
  *   todayW: string|null, todayN: number|null, todayM: string|null,
  *   last: Result|null, log: Result[], temp: boolean, skip: boolean,
  * }} Exercise
- * @typedef {{ id: string, name: string, exercises: Exercise[] }} Workout
+ * @typedef {{ id: string, name: string, exercises: Exercise[], started?: number|null }} Workout  started = when the first set of today was logged (ms)
  * @typedef {{ n: string, w: string, r: number[], ws?: (string|null)[], m?: string, notes?: (string|null)[] }} SessionItem
- * @typedef {{ d: string, name: string, items: SessionItem[] }} Session
+ * @typedef {{ d: string, name: string, items: SessionItem[], min?: number }} Session  min = minutes from the first set to Finish
  * @typedef {{ v: 1, active: string|null, workouts: Workout[], sessions: Session[] }} State
  */
 
@@ -105,6 +105,7 @@ export function normState(s) {
     id: w.id || uid(),
     name: String(w.name || "Workout"),
     exercises: (Array.isArray(w.exercises) ? w.exercises : []).map(normEx),
+    started: Number(w.started) > 0 ? Number(w.started) : null,
   }));
   const active = workouts.some((w) => w.id === s?.active) ? s.active : workouts[0]?.id ?? null;
   const sessions = (Array.isArray(s?.sessions) ? s.sessions : [])
@@ -112,6 +113,7 @@ export function normState(s) {
     .map((x) => ({
       d: String(x.d || ""),
       name: String(x.name || "Workout"),
+      ...(Number(x.min) > 0 ? { min: Math.round(Number(x.min)) } : {}),
       items: x.items.map((i) => ({ n: String(i.n || ""), w: String(i.w ?? ""), r: (Array.isArray(i.r) ? i.r : []).map(Number), ...withWs(i.ws), ...extras(i) })),
     }))
     .slice(0, 400);
@@ -120,7 +122,7 @@ export function normState(s) {
 
 /** Close the session in progress: write last/log per exercise and one sessions entry. Returns exercises saved. @param {State} state @param {Workout} w */
 export function finish(state, w) {
-  const d = today(), items = [];
+  const d = today(), items = [], min = minutes(w);
   for (const x of w.exercises) {
     const { r, ws, notes } = logged(x);
     if (r.length && !x.skip) {
@@ -138,7 +140,8 @@ export function finish(state, w) {
     x.todayNotes = [];
   }
   w.exercises = w.exercises.filter((x) => !x.temp);
-  if (items.length) state.sessions = [{ d, name: w.name, items }, ...state.sessions].slice(0, 400);
+  w.started = null;
+  if (items.length) state.sessions = [{ d, name: w.name, ...(min ? { min } : {}), items }, ...state.sessions].slice(0, 400);
   return items.length;
 }
 
@@ -179,6 +182,7 @@ export function summary(w) {
   const done = w.exercises.filter((e) => !e.skip && e.today.some((x) => x != null));
   return {
     exercises: done.length,
+    min: minutes(w),
     sets: done.reduce((a, e) => a + e.today.filter((x) => x != null).length, 0),
     items: done.map((e) => ({ n: e.name, text: progress(e) })).filter((x) => x.text),
   };
@@ -189,6 +193,18 @@ export function tally(w) {
   const live = w?.exercises.filter((e) => !e.skip) || [];
   return { done: live.reduce((a, e) => a + e.today.filter((x) => x != null).length, 0), total: live.reduce((a, e) => a + setCount(e), 0) };
 }
+
+/**
+ * Minutes from the first set logged to now; 0 when unknown.
+ * ponytail: over 5 hours reads as a workout left open overnight and is dropped, not guessed at.
+ * @param {Workout} w
+ */
+export function minutes(w, now = Date.now()) {
+  const m = w.started ? Math.max(1, Math.round((now - w.started) / 60000)) : 0;
+  return m <= 300 ? m : 0;
+}
+/** 52 -> "52 min", 75 -> "1 h 15 min" */
+export const duration = (m) => (m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""));
 
 /** 95 -> "1:35" */
 export const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");

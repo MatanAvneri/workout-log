@@ -140,7 +140,7 @@ export function replaceSession(state, i, next) {
     });
     if (hit) { e.log.sort(newestFirst); e.last = e.log[0] ?? null; }
   }
-  if (next) state.sessions[i] = { ...next, items: next.items.map(({ k, ...it }) => it) };
+  if (next) state.sessions[i] = { ...next, ...(old.min ? { min: old.min } : {}), items: next.items.map(({ k, ...it }) => it) };
   else state.sessions.splice(i, 1);
   state.sessions.sort(newestFirst);
 }
