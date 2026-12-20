@@ -1,11 +1,11 @@
-// Wiring: draws the screen and turns every tap into a change to the state. Saving is in sync.js, the rest timer in timer.js.
-import { normState, normEx, num, fmt, today, finish, summary, tally, setCount, addSet, removeSet, machineOf, pad, logRep, saveExercise } from "./model.js";
-import { parseImport, runImport, historyText, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
-import { Workout, Layer } from "./views.js";
+// Wiring: draws the screen and turns every tap into a change to the state. Saving is in sync.ts, the rest timer in timer.ts.
+import { normState, normEx, num, fmt, today, finish, summary, tally, setCount, addSet, removeSet, machineOf, pad, logRep, saveExercise } from "./model";
+import { parseImport, runImport, historyText, planText, sessionForm, sessionFrom, replaceSession } from "./io";
+import { Workout, Layer } from "./views";
 import { h, render as draw } from "../vendor/preact.mjs";
-import { FIREBASE, signIn, signOut, watchUser, saveBackup, listBackups, readBackup } from "./cloud.js";
-import { state, setState, onSync, flush, touch, sync, statusText } from "./sync.js";
-import { rest, onRest, startRest, addRest, stopRest, keepAwake } from "./timer.js";
+import { FIREBASE, signIn, signOut, watchUser, saveBackup, listBackups, readBackup } from "./cloud";
+import { state, setState, onSync, flush, touch, sync, statusText } from "./sync";
+import { rest, onRest, startRest, addRest, stopRest, keepAwake } from "./timer";
 
 /** @type {(id: string) => any} */ // any: form fields are read as .value/.checked without a cast at every use
 const $ = (id) => document.getElementById(id);
@@ -186,7 +186,7 @@ function act(a, d) {
     case "savesess": {
       if (!s?.draft) break;
       const next = sessionFrom(s.draft);
-      if (next.error) { toast(next.error); break; }
+      if ("error" in next) { toast(next.error); break; }
       replaceSession(state, s.i, next);
       ui.sheet = { type: "history" };
       changed();
@@ -264,10 +264,10 @@ function act(a, d) {
       break;
     case "impnew": case "imprep": case "impall": {
       const imp = parseImport(val("imp")), mode = a === "impnew" ? "new" : a === "imprep" ? "this" : "all";
-      const replaces = mode === "all" ? !!imp && !imp.history : mode === "this" && !!imp && !imp.plan && !imp.history;
+      const replaces = mode === "all" ? !!imp && !("history" in imp) : mode === "this" && !!imp && !("plan" in imp) && !("history" in imp);
       if (replaces && !sure(a)) break; // ask once before replacing workouts
       const r = runImport(state, w, imp, mode);
-      if (r.error) { toast(r.error); break; }
+      if ("error" in r) { toast(r.error); break; }
       if (r.state) setState(r.state);
       ui.sheet = null;
       ui.pick = null;

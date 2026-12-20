@@ -1,20 +1,22 @@
 // Saving: to this phone's localStorage half a second after a change, and to the signed-in account a few seconds later.
-import { normState, today, syncAction, oldBackups } from "./model.js";
-import { accountId, pullRemote, pushRemote, saveBackup, listBackups, deleteBackup } from "./cloud.js";
+import { normState, today, syncAction, oldBackups } from "./model";
+import type { State } from "./model";
+import { accountId, pullRemote, pushRemote, saveBackup, listBackups, deleteBackup } from "./cloud";
 
 const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
 const SYNC = "workout-log-sync"; // { uid, at: last change here, seen: account copy's time when they last matched }
 
-export let state = load();
-let meta = {};
+export let state: State = load();
+/** uid: the account last synced; at: last change here; seen: the account copy's time when they last matched; pruned: the day old copies were last cleared. */
+let meta: { uid?: string; at?: number; seen?: number; pruned?: string } = {};
 try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
-let dirty = false, saveErr = false, saveTimer, syncing = false, syncTimer;
-let redraw = (/** @type {boolean} */ pulled) => {}, warn = (/** @type {string} */ text) => {};
+let dirty = false, saveErr = false, syncing = false, saveTimer: ReturnType<typeof setTimeout> | undefined, syncTimer: ReturnType<typeof setTimeout> | undefined;
+let redraw = (_pulled: boolean) => {}, warn = (_text: string) => {};
 
 /** What to call when saving changes the screen: pulled is true when the account's copy replaced this phone's. */
-export function onSync(draw, toast) { redraw = draw; warn = toast; }
+export function onSync(draw: (pulled: boolean) => void, toast: (text: string) => void) { redraw = draw; warn = toast; }
 /** Swap in a whole new state (a restore or a backup file); save it with touch(). */
-export function setState(s) { state = s; }
+export function setState(s: State) { state = s; }
 
 function load() {
   let s = null;
@@ -49,7 +51,7 @@ export async function sync() {
     let act = syncAction({ remote: remote?.at ?? null, at: meta.at || 0, seen: meta.seen || 0, sameAccount: meta.uid === id,
       localEmpty: !state.workouts.length && !state.sessions.length });
     if (act === "ask") act = confirm("Your account already has workouts saved.\n\nOK: use the account's copy on this phone.\nCancel: keep this phone's data and save it to the account.") ? "pull" : "push";
-    if (act === "pull") {
+    if (act === "pull" && remote) {
       state = normState(JSON.parse(remote.data));
       localStorage.setItem(KEY, JSON.stringify(state));
       meta = { ...meta, uid: id, at: remote.at, seen: remote.at };
@@ -64,7 +66,7 @@ export async function sync() {
     } else meta.uid = id;
     saveMeta();
   } catch (err) {
-    if (!/fetch|network|load failed/i.test(String(err))) warn("Couldn’t save to your account: " + err.message);
+    if (!/fetch|network|load failed/i.test(String(err))) warn("Couldn’t save to your account: " + (err as Error).message);
   } finally {
     syncing = false;
     redraw(false); // the status line
@@ -72,7 +74,7 @@ export async function sync() {
 }
 
 /** The line under the workout's name. */
-export const statusText = (signedIn) => saveErr ? "This phone can’t store changes right now."
+export const statusText = (signedIn: boolean) => saveErr ? "This phone can’t store changes right now."
   : !signedIn ? "Saved on this phone only"
   : meta.uid === accountId() && (meta.seen || 0) >= (meta.at || 0) ? "Saved on this phone and your account"
   : "Saved on this phone; account copy updates when online";

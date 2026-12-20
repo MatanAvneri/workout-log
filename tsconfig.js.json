@@ -1,0 +1,6 @@
+{
+  // The screen code is still JavaScript until it moves to React; it is checked here, without strict mode, as before.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "strict": false, "checkJs": true },
+  "include": ["js/*.js"]
+}
