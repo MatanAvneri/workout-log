@@ -1,83 +1,71 @@
-// HTML for every screen. Pure functions of (state, ui) -> string. Clicks are wired by data-a in app.js.
+// Every screen, as pure functions of (state, ui). Clicks are wired by data-a in app.js.
+// The workout screen is Preact components (htm: HTML-like templates, escaped for us, no build step);
+// the floating layer below is still HTML strings.
+import { h } from "../vendor/preact.mjs";
+import htm from "../vendor/htm.mjs";
 import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock, duration } from "./model.js";
-const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 import { tableText } from "./io.js";
+const html = htm.bind(h);
+const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-export function appHTML(state, w, ui, status) {
-  const days = state.workouts
-    .map((x, i) => `<button class="day" data-a="day" data-id="${esc(x.id)}" aria-pressed="${x.id === state.active}"><span class="n">${i + 1}</span>${esc(x.name)}</button>`)
-    .join("");
-  const body = w
-    ? w.exercises.map((e) => exerciseHTML(e, ui.pick)).join("") + `<button class="add" data-a="addex">Add an exercise</button>`
-    : `<div class="card empty-state"><h2>No workouts yet</h2>
-        <p>Paste your table from Notes, or import a backup file, and it becomes a workout you can log against.</p>
-        <button class="primary" data-a="manage">Import a workout</button></div>`;
-  return `
+/** The page: header, workout tabs and one card per exercise. */
+export function Workout({ state, w, ui, status }) {
+  return html`
     <header class="hdr">
-      <div class="title"><h1>${esc(w ? w.name : "Workouts")}</h1><p class="status" id="status">${esc(status)}</p></div>
+      <div class="title"><h1>${w ? w.name : "Workouts"}</h1><p class="status">${status}</p></div>
       <button class="chip" data-a="history">History</button>
       <button class="chip" data-a="manage">Manage</button>
     </header>
-    ${days ? `<nav class="days glass">${days}</nav>` : ""}
-    ${body}`;
+    ${state.workouts.length > 0 && html`<nav class="days glass">
+      ${state.workouts.map((x, i) => html`<button key=${x.id} class="day" data-a="day" data-id=${x.id} aria-pressed=${x.id === state.active}><span class="n">${i + 1}</span>${x.name}</button>`)}
+    </nav>`}
+    ${w
+      ? [...w.exercises.map((e) => html`<${ExerciseCard} key=${e.id} e=${e} pick=${ui.pick} />`), html`<button key="add" class="add" data-a="addex">Add an exercise</button>`]
+      : html`<div class="card empty-state"><h2>No workouts yet</h2>
+          <p>Paste your table from Notes, or import a backup file, and it becomes a workout you can log against.</p>
+          <button class="primary" data-a="manage">Import a workout</button></div>`}`;
 }
 
-function exerciseHTML(e, pick) {
-  const id = esc(e.id), n = num(e.weight), picking = pick?.ex === e.id;
-  if (e.skip) return `<section class="card ex skipped"><div class="head">
-      <p class="name"><b>${esc(e.name)}</b><span>Skipped today</span></p>
-      <button class="link" data-a="unskip" data-id="${id}">Undo</button></div></section>`;
-  const tag = (e.temp ? `<span class="tag">Today only</span>` : "") + (e.tag ? `<span class="tag">${e.tag === "warmup" ? "Warm-up" : "Optional"}</span>` : "");
-  const weight = n != null
-    ? `<div class="wt">
-        <button class="step" data-a="dec" data-id="${id}" aria-label="Less weight">−</button>
-        <input class="val num" type="number" inputmode="decimal" step="any" min="0" data-w="${id}" value="${esc(fmt(n))}" aria-label="Weight">
-        <button class="step" data-a="inc" data-id="${id}" aria-label="More weight">+</button>
-      </div>`
-    : `<div class="wt txt"><button class="val" data-a="edit" data-id="${id}">${esc(e.weight || "Set weight")}</button></div>`;
-
-  let sets = "";
-  const count = setCount(e), prev = lastTime(e);
+function ExerciseCard({ e, pick }) {
+  const id = e.id, n = num(e.weight), picking = pick?.ex === e.id, at = picking ? pick.set : -1;
+  if (e.skip) return html`<section class="card ex skipped"><div class="head">
+      <p class="name"><b>${e.name}</b><span>Skipped today</span></p>
+      <button class="link" data-a="unskip" data-id=${id}>Undo</button></div></section>`;
+  const count = setCount(e), prev = lastTime(e), m = machineOf(e), t = hint(e), lastNote = picking && e.last?.notes?.[at];
+  const sets = [];
   for (let i = 0; i < count; i++) {
     const r = e.today[i];
-    const cls = ["set", r == null ? "empty" : r >= e.max ? "top" : r < e.min && !e.todayWs[i] ? "low" : "", picking && pick.set === i ? "on" : ""].join(" ");
-    sets += `<button class="${cls}" data-a="set" data-id="${id}" data-i="${i}" aria-label="Set ${i + 1}${r == null ? ", not logged" : ", " + r + " reps"}">
-      <small>Set ${i + 1}${e.todayWs[i] ? " · " + esc(e.todayWs[i]) : ""}${e.todayNotes[i] ? " ✎" : ""}</small><span class="num">${r ?? prev?.r[i] ?? "–"}</span></button>`;
-  }
-  if (count < 10) sets += `<button class="set more" data-a="addset" data-id="${id}" aria-label="Add a set for today">+</button>`;
-
-  let picker = "";
-  if (picking) {
-    picker = `<label class="setw">Different weight for set ${pick.set + 1}
-        <input type="${n != null ? "number" : "text"}" inputmode="decimal" step="any" min="0" data-sw="${id}" data-i="${pick.set}"
-          value="${esc(e.todayWs[pick.set] ?? "")}" placeholder="${esc(e.todayWs[pick.set - 1] ?? e.weight)}"></label>
-      ${count > 1 ? `<button class="link drop" data-a="delset" data-id="${id}">Remove set ${pick.set + 1} for today</button>` : ""}`;
+    const cls = ["set", r == null ? "empty" : r >= e.max ? "top" : r < e.min && !e.todayWs[i] ? "low" : "", at === i ? "on" : ""].join(" ");
+    sets.push(html`<button class=${cls} data-a="set" data-id=${id} data-i=${i} aria-label=${"Set " + (i + 1) + (r == null ? ", not logged" : ", " + r + " reps")}>
+      <small>Set ${i + 1}${e.todayWs[i] ? " · " + e.todayWs[i] : ""}${e.todayNotes[i] ? " ✎" : ""}</small><span class="num">${r ?? prev?.r[i] ?? "–"}</span></button>`);
   }
 
-  const m = machineOf(e);
-  const machines = e.machines.length
-    ? `<div class="machines">${e.machines.map((x) => `<button class="mach" data-a="machine" data-id="${id}" data-m="${esc(x)}" aria-pressed="${x === m}">${esc(x)}</button>`).join("")}</div>`
-    : "";
-  const lastNote = picking && e.last?.notes?.[pick.set];
-  const note = picking
-    ? `<input class="note-in" type="text" data-note="${id}" data-i="${pick.set}" value="${esc(e.todayNotes[pick.set] ?? "")}"
-        placeholder="${esc(lastNote ? "Last time: " + lastNote : "Note for set " + (pick.set + 1))}" aria-label="Note for set ${pick.set + 1}">`
-    : "";
-
-  const t = hint(e);
-  const advice = t
-    ? `<div class="hint ${t.tone}"><p>${esc(t.text)}</p>${t.to ? `<button data-a="apply" data-id="${id}" data-w="${esc(t.to)}">Set ${esc(t.to)}</button>` : ""}</div>`
-    : "";
-
-  return `<section class="card ex">
+  return html`<section class="card ex">
     <div class="head">
-      <button class="name" data-a="edit" data-id="${id}"><b>${tag}${esc(e.name)}</b><span>${count} × ${range(e)}</span></button>
-      ${weight}
+      <button class="name" data-a="edit" data-id=${id}><b>
+        ${e.temp && html`<span class="tag">Today only</span>`}${e.tag && html`<span class="tag">${e.tag === "warmup" ? "Warm-up" : "Optional"}</span>`}${e.name}
+      </b><span>${count} × ${range(e)}</span></button>
+      ${n != null
+        ? html`<div class="wt">
+            <button class="step" data-a="dec" data-id=${id} aria-label="Less weight">−</button>
+            <input class="val num" type="number" inputmode="decimal" step="any" min="0" data-w=${id} value=${fmt(n)} aria-label="Weight" />
+            <button class="step" data-a="inc" data-id=${id} aria-label="More weight">+</button>
+          </div>`
+        : html`<div class="wt txt"><button class="val" data-a="edit" data-id=${id}>${e.weight || "Set weight"}</button></div>`}
     </div>
-    ${machines}
-    <div class="sets">${sets}</div>${picker}${note}${advice}
+    ${e.machines.length > 0 && html`<div class="machines">
+      ${e.machines.map((x) => html`<button key=${x} class="mach" data-a="machine" data-id=${id} data-m=${x} aria-pressed=${x === m}>${x}</button>`)}</div>`}
+    <div class="sets">${sets}${count < 10 && html`<button class="set more" data-a="addset" data-id=${id} aria-label="Add a set for today">+</button>`}</div>
+    ${picking && html`
+      <label class="setw">Different weight for set ${at + 1}
+        <input type=${n != null ? "number" : "text"} inputmode="decimal" step="any" min="0" data-sw=${id} data-i=${at}
+          value=${e.todayWs[at] ?? ""} placeholder=${e.todayWs[at - 1] ?? e.weight} /></label>
+      ${count > 1 && html`<button class="link drop" data-a="delset" data-id=${id}>Remove set ${at + 1} for today</button>`}
+      <input class="note-in" type="text" data-note=${id} data-i=${at} value=${e.todayNotes[at] ?? ""}
+        placeholder=${lastNote ? "Last time: " + lastNote : "Note for set " + (at + 1)} aria-label=${"Note for set " + (at + 1)} />`}
+    ${t && html`<div class=${"hint " + t.tone}><p>${t.text}</p>${t.to && html`<button data-a="apply" data-id=${id} data-w=${t.to}>Set ${t.to}</button>`}</div>`}
   </section>`;
 }
 

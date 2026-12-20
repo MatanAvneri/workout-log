@@ -1,7 +1,8 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
 import { normState, normEx, num, fmt, today, uid, finish, summary, tally, clock, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
-import { appHTML, layerHTML } from "./views.js";
+import { Workout, layerHTML } from "./views.js";
+import { h, render as draw } from "../vendor/preact.mjs";
 import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote, saveBackup, listBackups, readBackup, deleteBackup } from "./cloud.js";
 
 const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
@@ -31,8 +32,7 @@ function flush() {
   if (!dirty) return;
   try { localStorage.setItem(KEY, JSON.stringify(state)); saveErr = false; } catch { saveErr = true; }
   dirty = false;
-  const el = $("status");
-  if (el) el.textContent = statusText();
+  drawApp(); // the status line
 }
 function saveMeta() { try { localStorage.setItem(SYNC, JSON.stringify(meta)); } catch {} }
 function touch() {
@@ -71,8 +71,7 @@ async function sync() {
     if (!/fetch|network|load failed/i.test(String(err))) toast("Couldn’t save to your account: " + err.message);
   } finally {
     syncing = false;
-    const el = $("status");
-    if (el) el.textContent = statusText();
+    drawApp(); // the status line
   }
 }
 function changed() { touch(); render(); }
@@ -85,16 +84,15 @@ document.addEventListener("visibilitychange", () => { // don't lose the last tap
 });
 
 /* ---------- rendering ---------- */
+/** The workout screen. Preact updates only what changed, so fields keep focus and the tabs keep their scroll. */
+const drawApp = () => draw(h(Workout, { state, w: cur(), ui, status: statusText() }), app);
 function render() {
   const w = cur(), root = document.documentElement;
   // Hold the page at its old height while it is rebuilt. When the page gets shorter (the pad closes,
   // another workout is opened) while scrolled near its end, iOS can leave the fixed dock and its
   // Finish bar stuck mid-screen, so scroll back into range first and only then let it shrink.
   document.body.style.minHeight = root.scrollHeight + "px";
-  const daysX = app.querySelector(".days")?.scrollLeft ?? 0;
-  app.innerHTML = appHTML(state, w, ui, statusText());
-  const days = app.querySelector(".days");
-  if (days) days.scrollLeft = daysX;
+  drawApp();
   layer.innerHTML = layerHTML(state, w, ui, !!ui.sheet && !sheetWasOpen);
   sheetWasOpen = !!ui.sheet;
   document.body.classList.toggle("locked", sheetWasOpen);
@@ -454,7 +452,7 @@ document.addEventListener("input", (/** @type {any} */ ev) => { // notes save wh
   const e = t.dataset.note != null && findEx(t.dataset.note);
   if (!e) return;
   while (e.todayNotes.length <= +t.dataset.i) e.todayNotes.push(null);
-  e.todayNotes[+t.dataset.i] = t.value.trim() || null;
+  e.todayNotes[+t.dataset.i] = t.value.trim() ? t.value : null; // as typed: a redraw mid-word must not eat the space; trimmed when saved
   touch();
 });
 document.addEventListener("change", (/** @type {any} */ ev) => {
@@ -462,9 +460,7 @@ document.addEventListener("change", (/** @type {any} */ ev) => {
   if (t.dataset.w != null) { // weight typed straight into an exercise card
     const e = findEx(t.dataset.w), v = parseFloat(t.value);
     if (e && v >= 0) { e.weight = fmt(v); touch(); }
-    // Re-render (resets a bad value, refreshes the hint) only after the tap that ended editing has landed:
-    // rendering right now would replace the button under the finger and swallow that tap.
-    setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") render(); }, 300);
+    drawApp(); // resets a bad value and refreshes the hint; Preact patches in place, so the next tap still lands
   }
   if (t.dataset.sw != null) { // a different weight for one set (drop set), typed under the rep picker
     const e = findEx(t.dataset.sw), i = +t.dataset.i, v = t.value.trim();
@@ -473,7 +469,7 @@ document.addEventListener("change", (/** @type {any} */ ev) => {
       e.todayWs[i] = v === "" || v === e.weight ? null : num(v) != null ? fmt(num(v)) : v;
       touch();
     }
-    setTimeout(() => { if (document.activeElement?.tagName !== "INPUT") render(); }, 300); // same reason as above
+    drawApp();
   }
   if (t.id === "f-wname") { const w = cur(); if (w) { w.name = t.value.trim() || "Workout"; touch(); } }
   if (t.id === "f-file" && t.files?.[0]) t.files[0].text().then((text) => { const el = $("imp"); if (el) el.value = text; });
