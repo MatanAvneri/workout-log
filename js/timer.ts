@@ -23,26 +23,26 @@ export function addRest(secs: number) {
 export function stopRest() { rest = null; clearInterval(tick); }
 
 function step() {
-  const r = rest;
-  if (!r || r.over) { clearInterval(tick); return; }
-  if (r.until > Date.now()) { redraw(false); return; }
-  r.over = true;
+  const current = rest;
+  if (!current || current.over) { clearInterval(tick); return; }
+  if (current.until > Date.now()) { redraw(false); return; }
+  current.over = true;
   beep();
   redraw(true);
-  setTimeout(() => { if (rest === r) { rest = null; redraw(true); } }, 10000); // "Rest over" stays 10 s
+  setTimeout(() => { if (rest === current) { rest = null; redraw(true); } }, 10000); // "Rest over" stays 10 s
 }
 function beep() {
   navigator.vibrate?.(400); // Android; iPhones don't vibrate from the web
   if (!audio) return;
-  const t = audio.currentTime;
-  for (const k of [0, 0.3, 0.6]) {
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.3, t + k);
-    g.gain.exponentialRampToValueAtTime(0.001, t + k + 0.2);
-    o.connect(g).connect(audio.destination);
-    o.start(t + k);
-    o.stop(t + k + 0.22);
+  const now = audio.currentTime;
+  for (const delay of [0, 0.3, 0.6]) {
+    const tone = audio.createOscillator(), volume = audio.createGain();
+    tone.frequency.value = 880;
+    volume.gain.setValueAtTime(0.3, now + delay);
+    volume.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.2);
+    tone.connect(volume).connect(audio.destination);
+    tone.start(now + delay);
+    tone.stop(now + delay + 0.22);
   }
 }
 
@@ -51,7 +51,7 @@ export function keepAwake(on: boolean) {
   if (on && !lock && !document.hidden && navigator.wakeLock) {
     lock = "asking";
     navigator.wakeLock.request("screen")
-      .then((l) => { lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; }); }) // the phone drops it when the app is hidden
+      .then((sentinel) => { lock = sentinel; sentinel.addEventListener("release", () => { if (lock === sentinel) lock = null; }); }) // the phone drops it when the app is hidden
       .catch(() => (lock = null));
   } else if (!on && lock && lock !== "asking") { lock.release().catch(() => {}); lock = null; }
 }
