@@ -14,7 +14,7 @@ let A, auth; // the auth SDK and its instance, once loaded
 
 async function sdk() {
   if (!FIREBASE) throw new Error("Sign-in isn’t set up");
-  const [{ initializeApp }, a] = await Promise.all([import(V + "firebase-app.js"), import(V + "firebase-auth.js")]);
+  const [{ initializeApp }, a] = await Promise.all([import(/* @vite-ignore */ V + "firebase-app.js"), import(/* @vite-ignore */ V + "firebase-auth.js")]);
   auth ??= a.getAuth(initializeApp(FIREBASE));
   return (A = a);
 }

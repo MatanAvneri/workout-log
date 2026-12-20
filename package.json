@@ -1,0 +1,17 @@
+{
+  "name": "workout-log",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node test.mjs",
+    "check": "tsc -p jsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.4",
+    "vite-plugin-pwa": "2.0.0"
+  }
+}

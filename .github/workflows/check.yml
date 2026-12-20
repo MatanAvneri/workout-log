@@ -1,6 +1,6 @@
-# Runs on every pull request and push to main: the logic tests and the type check,
+# Runs on every pull request and push to main: the logic tests, the type check and the build,
 # and on pull requests a check that the title is semantic (it becomes the squash-merge commit).
-# Nothing is built or deployed here; GitHub Pages still serves the files as they are.
+# Deploying is deploy.yml's job.
 name: check
 on:
   pull_request:
@@ -13,12 +13,15 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
-          node-version: 22
-      - run: node test.mjs
-      - run: npx -y -p typescript@5.6.3 tsc -p jsconfig.json
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+      - run: npm run build
       - name: "Semantic PR title, like 'fix: keep the Finish bar at the bottom'"
         if: github.event_name == 'pull_request'
         env:
