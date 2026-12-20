@@ -86,7 +86,11 @@ document.addEventListener("visibilitychange", () => { // don't lose the last tap
 
 /* ---------- rendering ---------- */
 function render() {
-  const w = cur();
+  const w = cur(), root = document.documentElement;
+  // Hold the page at its old height while it is rebuilt. When the page gets shorter (the pad closes,
+  // another workout is opened) while scrolled near its end, iOS can leave the fixed dock and its
+  // Finish bar stuck mid-screen, so scroll back into range first and only then let it shrink.
+  document.body.style.minHeight = root.scrollHeight + "px";
   const daysX = app.querySelector(".days")?.scrollLeft ?? 0;
   app.innerHTML = appHTML(state, w, ui, statusText());
   const days = app.querySelector(".days");
@@ -101,6 +105,9 @@ function render() {
     const below = el ? el.getBoundingClientRect().bottom + 12 - pad.closest(".dock").getBoundingClientRect().top : 0; // the dock: pad plus rest timer
     if (below > 0) scrollBy(0, below); // instant: a smooth scroll is cut short by the next tap's render
   }
+  const end = Math.max(0, app.getBoundingClientRect().bottom + scrollY - root.clientHeight); // furthest scroll once shrunk
+  if (scrollY > end) scrollTo(0, end);
+  document.body.style.minHeight = "";
   keepAwake(tally(w).done > 0 || !!ui.rest);
 }
 
@@ -172,7 +179,7 @@ function act(a, d) {
   if (!["delex", "delw", "imprep", "impall", "delsess", "restore"].includes(a)) ui.confirm = null;
 
   switch (a) {
-    case "day": state.active = d.id; ui.pick = null; changed(); scrollTo(0, 0); break;
+    case "day": scrollTo(0, 0); state.active = d.id; ui.pick = null; changed(); break; // to the top first, so the page never shrinks under the scroll
     case "manage": ui.sheet = { type: "manage" }; render(); break;
     case "history": ui.sheet = { type: "history" }; render(); break;
     case "close": ui.sheet = null; render(); break;
