@@ -211,6 +211,45 @@ export const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2
 
 /** Add a set to today's session, or remove set i (its reps and weight go with it). */
 /** @param {Exercise} e */
+/** Fill a per-set list with nulls up to n entries, so set i can be written. */
+export const pad = (/** @type {any[]} */ a, n) => { while (a.length < n) a.push(null); return a; };
+
+/**
+ * Record reps for set i of today's session; null clears the set (and its own weight and note).
+ * Returns fresh: a set newly logged (start the rest timer), and next: the next empty set, or -1.
+ */
+export function logRep(w, e, i, reps, now = Date.now()) {
+  const n = setCount(e), fresh = reps != null && e.today[i] == null;
+  pad(e.today, n); pad(e.todayWs, n);
+  if (fresh && i > 0 && e.todayWs[i] == null) e.todayWs[i] = e.todayWs[i - 1]; // drop sets: carry on at the set before's weight
+  e.today[i] = reps;
+  if (reps == null) { e.todayWs[i] = null; e.todayNotes[i] = null; }
+  if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
+  else if (e.todayW == null) e.todayW = e.weight;
+  w.started = tally(w).done ? w.started || now : null; // the workout's clock starts at its first set
+  let next = -1;
+  if (reps != null) for (let k = 1; k <= n && next < 0; k++) if (e.today[(i + k) % n] == null) next = (i + k) % n; // wraps round
+  return { fresh, next };
+}
+
+/**
+ * Save the Edit exercise sheet. t is the exercise being edited, or a new one's draft; fields are the form's values.
+ * A swap replaces the exercise with id swap for today, in its place; a new one can be for today only (temp).
+ */
+export function saveExercise(state, w, t, fields, { isNew = false, swap = null } = {}) {
+  const { temp, ...form } = fields; // temp only counts for a new exercise; an edited one stays as it was
+  const f = normEx({ ...t, ...form, name: form.name.trim() || "Exercise", weight: form.weight.trim() });
+  if (isNew) { f.temp = !!swap || !!temp; if (f.temp) borrowHistory(state, f); }
+  f.todayN = null; // a new plan count replaces today's
+  f.today = f.today.slice(0, f.sets);
+  f.todayWs = f.todayWs.slice(0, f.sets);
+  const was = swap && w.exercises.find((x) => x.id === swap);
+  if (was) { was.skip = true; w.exercises.splice(w.exercises.indexOf(was) + 1, 0, f); }
+  else if (isNew) w.exercises.push(f);
+  else w.exercises[w.exercises.indexOf(t)] = f;
+  return f;
+}
+
 export function addSet(e) { e.todayN = Math.min(10, setCount(e) + 1); }
 /** @param {Exercise} e @param {number} i */
 export function removeSet(e, i) {

@@ -1,6 +1,6 @@
 // Wiring: draws the screen and turns every tap into a change to the state. Saving is in sync.js, the rest timer in timer.js.
-import { normState, normEx, num, fmt, today, uid, finish, summary, tally, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
-import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
+import { normState, normEx, num, fmt, today, finish, summary, tally, setCount, addSet, removeSet, machineOf, pad, logRep, saveExercise } from "./model.js";
+import { parseImport, runImport, historyText, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { Workout, Layer } from "./views.js";
 import { h, render as draw } from "../vendor/preact.mjs";
 import { FIREBASE, signIn, signOut, watchUser, saveBackup, listBackups, readBackup } from "./cloud.js";
@@ -97,21 +97,9 @@ function act(a, d) {
     }
     case "rep": {
       e = ui.pick && findEx(ui.pick.ex);
-      if (!e) break;
-      const i = ui.pick.set, n = setCount(e);
-      while (e.today.length < n) e.today.push(null);
-      while (e.todayWs.length < n) e.todayWs.push(null);
-      // first log of a set with no weight of its own: it carries on from the set before (drop sets)
-      if (d.n !== "" && e.today[i] == null && e.todayWs[i] == null && i > 0) e.todayWs[i] = e.todayWs[i - 1];
-      if (d.n !== "" && e.today[i] == null) startRest(e.rest); // a new set logged, not a correction
-      e.today[i] = d.n === "" ? null : +d.n;
-      if (d.n === "") { e.todayWs[i] = null; e.todayNotes[i] = null; } // Clear also drops that set's own weight and note
-      if (e.today.every((x) => x == null)) { e.today = []; e.todayWs = []; e.todayNotes = []; e.todayW = null; }
-      else if (e.todayW == null) e.todayW = e.weight;
-      if (w) w.started = tally(w).done ? w.started || Date.now() : null; // the clock starts at the first set
-      // move on to the next empty set, wrapping round
-      let next = -1;
-      if (d.n !== "") for (let k = 1; k <= n && next < 0; k++) if (e.today[(i + k) % n] == null) next = (i + k) % n;
+      if (!e || !w) break;
+      const { fresh, next } = logRep(w, e, ui.pick.set, d.n === "" ? null : +d.n);
+      if (fresh) startRest(e.rest);
       ui.pick = next >= 0 ? { ex: e.id, set: next } : null;
       changed();
       break;
@@ -145,17 +133,9 @@ function act(a, d) {
     case "saveex": {
       const t = s && w && (s.isNew ? s.draft : findEx(s.id));
       if (!t) break;
-      const f = normEx({
-        ...t, name: val("f-name").trim() || "Exercise", tag: val("f-tag"), weight: val("f-weight").trim(),
-        step: val("f-step"), rest: val("f-rest"), sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"),
-      });
-      if (s.isNew) { f.temp = s.swap || !!$("f-temp")?.checked; if (f.temp) borrowHistory(state, f); }
-      f.todayN = null; // a new plan count replaces today's
-      f.today = f.today.slice(0, f.sets);
-      f.todayWs = f.todayWs.slice(0, f.sets);
-      const was = s.swap && findEx(s.swap);
-      if (was) { was.skip = true; w.exercises.splice(w.exercises.indexOf(was) + 1, 0, f); } // the swap sits where the original was
-      else if (s.isNew) w.exercises.push(f); else w.exercises[w.exercises.indexOf(t)] = f;
+      const fields = { name: val("f-name"), tag: val("f-tag"), weight: val("f-weight"), step: val("f-step"), rest: val("f-rest"),
+        sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"), temp: !!$("f-temp")?.checked };
+      saveExercise(state, w, t, fields, s);
       ui.sheet = null;
       changed();
       break;
@@ -284,45 +264,18 @@ function act(a, d) {
     case "copyall":
       copy(planText(state), "All workouts copied", () => toast("Copying isn’t allowed here. Use Save backup file."));
       break;
-    case "impall": {
-      const raw = val("imp"), imp = parseImport(raw);
-      const plan = imp?.plan || (imp?.exercises && [{ name: "Workout 1", exercises: imp.exercises }])
-        || imp?.backup?.workouts.map((x) => ({ name: x.name, exercises: x.exercises }));
-      if (!plan) { toast(imp?.history ? "That’s history. Use Add as new workout to add it." : "Nothing to import. Paste your plan with its DAY headings."); break; }
-      if (ui.confirm !== "impall") { ui.confirm = "impall"; render(); break; }
+    case "impnew": case "imprep": case "impall": {
+      const imp = parseImport(val("imp")), mode = a === "impnew" ? "new" : a === "imprep" ? "this" : "all";
+      const replaces = mode === "all" ? !!imp && !imp.history : mode === "this" && !!imp && !imp.plan && !imp.history;
+      if (replaces && ui.confirm !== a) { ui.confirm = a; render(); break; } // ask once before replacing workouts
       ui.confirm = null;
-      replacePlan(state, plan);
+      const r = runImport(state, w, imp, mode);
+      if (r.error) { toast(r.error); break; }
+      if (r.state) setState(r.state);
       ui.sheet = null;
       ui.pick = null;
       changed();
-      toast("Replaced with " + plan.length + " workout" + (plan.length === 1 ? "" : "s") + "; history kept");
-      break;
-    }
-    case "impnew": case "imprep": {
-      const raw = val("imp"), imp = parseImport(raw);
-      if (!imp) { toast("Nothing to import. Paste a table with one exercise per line."); break; }
-      if (a === "imprep" && !imp.plan && !imp.history && ui.confirm !== "imprep") { ui.confirm = "imprep"; render(); break; }
-      ui.confirm = null;
-      let done = "Imported";
-      if (imp.history) {
-        const n = mergeHistory(state, imp.history);
-        done = n ? "Imported " + n + " session" + (n === 1 ? "" : "s") : "Those sessions are already here";
-      } else if (imp.plan) mergePlan(state, imp.plan);
-      else if (imp.backup) {
-        if (a === "imprep") setState(imp.backup);
-        else for (const x of imp.backup.workouts) { x.id = uid(); state.workouts.push(x); state.active = x.id; }
-      } else if (a === "impnew") {
-        const nw = { id: uid(), name: "Workout " + (state.workouts.length + 1), exercises: imp.exercises };
-        state.workouts.push(nw);
-        state.active = nw.id;
-      } else if (w) {
-        keepHistory(imp.exercises, w.exercises);
-        w.exercises = imp.exercises;
-      }
-      ui.sheet = null;
-      ui.pick = null;
-      changed();
-      toast(done);
+      toast(r.text);
       break;
     }
   }
@@ -342,7 +295,7 @@ document.addEventListener("input", (/** @type {any} */ ev) => { // notes save wh
   }
   const e = t.dataset.note != null && findEx(t.dataset.note);
   if (!e) return;
-  while (e.todayNotes.length <= +t.dataset.i) e.todayNotes.push(null);
+  pad(e.todayNotes, +t.dataset.i + 1);
   e.todayNotes[+t.dataset.i] = t.value.trim() ? t.value : null; // as typed: a redraw mid-word must not eat the space; trimmed when saved
   touch();
 });
@@ -356,7 +309,7 @@ document.addEventListener("change", (/** @type {any} */ ev) => {
   if (t.dataset.sw != null) { // a different weight for one set (drop set), typed under the rep picker
     const e = findEx(t.dataset.sw), i = +t.dataset.i, v = t.value.trim();
     if (e) {
-      while (e.todayWs.length < setCount(e)) e.todayWs.push(null);
+      pad(e.todayWs, setCount(e));
       e.todayWs[i] = v === "" || v === e.weight ? null : num(v) != null ? fmt(num(v)) : v;
       touch();
     }
