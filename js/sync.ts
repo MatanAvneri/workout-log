@@ -16,12 +16,12 @@ let redraw = (_pulled: boolean) => {}, warn = (_text: string) => {};
 /** What to call when saving changes the screen: pulled is true when the account's copy replaced this phone's. */
 export function onSync(draw: (pulled: boolean) => void, toast: (text: string) => void) { redraw = draw; warn = toast; }
 /** Swap in a whole new state (a restore or a backup file); save it with touch(). */
-export function setState(s: State) { state = s; }
+export function setState(next: State) { state = next; }
 
 function load() {
-  let s = null;
-  try { s = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
-  return normState(s);
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
+  return normState(saved);
 }
 function saveMeta() { try { localStorage.setItem(SYNC, JSON.stringify(meta)); } catch {} }
 
