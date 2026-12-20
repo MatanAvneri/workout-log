@@ -19,7 +19,7 @@ jobs:
           node-version: 22
       - run: node test.mjs
       - run: npx -y -p typescript@5.6.3 tsc -p jsconfig.json
-      - name: Semantic PR title, like "fix: keep the Finish bar at the bottom"
+      - name: "Semantic PR title, like 'fix: keep the Finish bar at the bottom'"
         if: github.event_name == 'pull_request'
         env:
           TITLE: ${{ github.event.pull_request.title }}
