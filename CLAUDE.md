@@ -4,3 +4,4 @@
 - Dependencies are installed exact (`npm i -E`) and at their latest version.
 - GitHub Actions are pinned to their latest exact release tag; Node comes from `.nvmrc`.
 - Names are readable words, never single letters (`exercise`, not `e`; `workout`, not `w`). The exception is the saved data's short field names (`d`, `w`, `r`, `ws`, `m`, `n`): they are the stored format, so existing data and backups still load.
+- Code is formatted with oxfmt and linted with oxlint: run `npm run format` before committing; `npm run check` (and CI) fails on lint warnings or unformatted files.
