@@ -40,14 +40,6 @@ function settleScroll() {
   document.body.style.minHeight = "";
 }
 
-// A first tap on "Tap again to …" arms that button; a tap on any other button disarms it.
-let armedBefore: string | null = null;
-document.addEventListener("click", () => (armedBefore = store.getState().ui.confirm), true); // before the button's own handler
-document.addEventListener("click", (event) => {
-  const stillArmed = armedBefore && store.getState().ui.confirm === armedBefore;
-  if (stillArmed && (event.target as Element).closest("button")) actions.setUi({ confirm: null });
-});
-
 document.addEventListener("visibilitychange", () => {
   // don't lose the last tap when the app is closed; check the account on return
   if (document.hidden) {
