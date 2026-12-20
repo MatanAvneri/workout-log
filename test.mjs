@@ -1,7 +1,7 @@
 // Logic check, no dependencies:  node test.mjs
 import assert from "node:assert/strict";
-import { num, normEx, normState, hint, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText, progress, summary, tally, clock, lastTime, minutes, duration } from "./js/model.js";
-import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory } from "./js/io.js";
+import { num, normEx, normState, hint, logRep, saveExercise, finish, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups, setsText, progress, summary, tally, clock, lastTime, minutes, duration } from "./js/model.js";
+import { parseTable, parsePlan, parseImport, mergePlan, keepHistory, tableText, replacePlan, planText, sessionForm, sessionFrom, replaceSession, historyText, parseHistory, mergeHistory, runImport } from "./js/io.js";
 
 assert.equal(num("50 kg"), 50);
 assert.equal(num("20 / 40"), null);
@@ -251,6 +251,57 @@ assert.equal(setsText([10], [], ""), "10");
   assert.equal(duration(52), "52 min");
   assert.equal(duration(75), "1 h 15 min");
   assert.equal(duration(120), "2 h");
+}
+
+// logging reps: moves to the next empty set, carries a drop-set weight, starts the clock; clearing undoes it
+{
+  const e = ex({ name: "Row" }), w = { id: "w", name: "Pull", exercises: [e], started: null };
+  assert.deepEqual(logRep(w, e, 0, 10, 1000), { fresh: true, next: 1 });
+  assert.equal(w.started, 1000);
+  assert.equal(e.todayW, "50");
+  e.todayWs[1] = "40";
+  assert.deepEqual(logRep(w, e, 1, 8, 2000), { fresh: true, next: 2 });
+  assert.deepEqual(logRep(w, e, 2, 6), { fresh: true, next: -1 });
+  assert.equal(e.todayWs[2], "40"); // the drop-set weight carries on
+  assert.deepEqual(logRep(w, e, 2, 7), { fresh: false, next: -1 }); // a correction: no new rest timer
+  logRep(w, e, 0, null);
+  assert.deepEqual([e.today[0], w.started], [null, 1000]);
+  logRep(w, e, 1, null); logRep(w, e, 2, null);
+  assert.deepEqual([e.today, e.todayW, w.started], [[], null, null]);
+}
+
+// saving the Edit exercise sheet: edit in place, add, add for today only, swap
+{
+  const st = normState({ workouts: [{ id: "w", name: "Pull", exercises: [ex({ id: "a", name: "Row", today: [10, 9, 8] })] }] });
+  const w = st.workouts[0], form = (o) => ({ name: " Row ", tag: "", weight: " 55 ", step: "2.5", rest: "60", sets: "2", min: "8", max: "10", machines: "", ...o });
+  saveExercise(st, w, w.exercises[0], form({}));
+  assert.deepEqual([w.exercises.length, w.exercises[0].name, w.exercises[0].weight, w.exercises[0].today], [1, "Row", "55", [10, 9]]);
+  saveExercise(st, w, normEx({}), form({ name: " ", temp: true }), { isNew: true });
+  assert.deepEqual([w.exercises[1].name, w.exercises[1].temp], ["Exercise", true]);
+  saveExercise(st, w, w.exercises[1], form({ name: "Curl" })); // editing keeps it for today only
+  assert.equal(w.exercises[1].temp, true);
+  saveExercise(st, w, normEx({}), form({ name: "Pulldown" }), { isNew: true, swap: "a" });
+  assert.deepEqual(w.exercises.map((x) => [x.name, x.skip, x.temp]), [["Row", true, false], ["Pulldown", false, true], ["Curl", false, true]]);
+}
+
+// importing: errors change nothing; each mode adds, replaces one, or replaces all, keeping history
+{
+  const make = () => normState({ workouts: [{ id: "w", name: "Pull", exercises: [ex({ name: "Row", log: [{ d: "2026-01-01", w: "50", r: [10] }] })] }] });
+  let st = make();
+  assert.ok(runImport(st, st.workouts[0], null, "new").error);
+  assert.match(runImport(st, st.workouts[0], parseImport(historyText(ds)), "all").error, /history/);
+  assert.equal(st.workouts.length, 1);
+  const table = parseImport("Row\t60\t3 × 8-12\nCurl\t20\t3 × 10-12");
+  assert.equal(runImport(st, st.workouts[0], table, "new").text, "Imported");
+  assert.deepEqual(st.workouts.map((w) => w.name), ["Pull", "Workout 2"]);
+  st = make();
+  runImport(st, st.workouts[0], parseImport("Row\t60\t3 × 8-12\nCurl\t20\t3 × 10-12"), "this");
+  assert.deepEqual([st.workouts[0].exercises.map((e) => e.name), st.workouts[0].exercises[0].log.length], [["Row", "Curl"], 1]);
+  st = make();
+  assert.equal(runImport(st, st.workouts[0], parseImport("Row\t60\t3 × 8-12"), "all").text, "Replaced with 1 workout; history kept");
+  assert.deepEqual([st.workouts[0].name, st.workouts[0].exercises[0].log.length], ["Workout 1", 1]);
+  const backup = parseImport(JSON.stringify(make()));
+  assert.equal(runImport(st, st.workouts[0], backup, "this").state, backup.backup);
 }
 
 console.log("ok");

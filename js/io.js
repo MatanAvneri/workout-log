@@ -220,3 +220,32 @@ export function historyText(state, sessions = state.sessions) {
   for (const x of sessions) for (const it of x.items) rows.push([x.d, x.name, it.n, it.w, repsText(it.r, it.ws), it.m || "", notesText(it.notes)].join("\t"));
   return rows.join("\n");
 }
+
+/**
+ * Run what the Import box holds (from parseImport). mode: "new" adds it, "this" replaces the open workout w,
+ * "all" replaces every workout; history is kept in every mode. Returns { error } and changes nothing,
+ * or { text } for the toast, plus state when a backup file replaces the whole state.
+ */
+export function runImport(state, w, imp, mode) {
+  if (mode === "all") {
+    const plan = imp?.plan || (imp?.exercises && [{ name: "Workout 1", exercises: imp.exercises }])
+      || imp?.backup?.workouts.map((x) => ({ name: x.name, exercises: x.exercises }));
+    if (!plan) return { error: imp?.history ? "That’s history. Use Add as new workout to add it." : "Nothing to import. Paste your plan with its DAY headings." };
+    replacePlan(state, plan);
+    return { text: "Replaced with " + plan.length + " workout" + (plan.length === 1 ? "" : "s") + "; history kept" };
+  }
+  if (!imp) return { error: "Nothing to import. Paste a table with one exercise per line." };
+  if (imp.history) {
+    const n = mergeHistory(state, imp.history);
+    return { text: n ? "Imported " + n + " session" + (n === 1 ? "" : "s") : "Those sessions are already here" };
+  }
+  if (imp.plan) mergePlan(state, imp.plan);
+  else if (imp.backup && mode === "this") return { text: "Imported", state: imp.backup };
+  else if (imp.backup) for (const x of imp.backup.workouts) { x.id = uid(); state.workouts.push(x); state.active = x.id; }
+  else if (mode === "new") {
+    const nw = { id: uid(), name: "Workout " + (state.workouts.length + 1), exercises: imp.exercises };
+    state.workouts.push(nw);
+    state.active = nw.id;
+  } else if (w) { keepHistory(imp.exercises, w.exercises); w.exercises = imp.exercises; }
+  return { text: "Imported" };
+}
