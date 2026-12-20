@@ -122,19 +122,19 @@ service cloud.firestore {
 | `styles.css`                   | All styling; colours are variables at the top, `.glass` is the floating material                              |
 | `js/model.ts`                  | Data types (`State`, `Workout`, `Exercise`, `Session`), repair on load, progression rule, finishing a workout |
 | `js/io.ts`                     | Import and export                                                                                             |
-| `js/views.js`                  | Every screen, as Preact components                                                                            |
+| `js/main.tsx`                  | Starts the app: draws it with React, keeps the Finish bar in place as the page shrinks, saves on leaving      |
+| `js/components/`               | The screens, one React component per file; `App.tsx` puts them together                                       |
+| `js/state.ts`                  | The app's one store, and the toast and status line; components read it with `useApp`                          |
+| `js/ui.ts`                     | Small helpers shared by the sheets: copying, and wording for dates and notes                                  |
 | `js/store.ts`                  | The app's state (data and what the screen shows) in a Zustand store, with every change as an action           |
-| `js/app.js`                    | Draws the screen from the store and turns each tap into a store action                                        |
 | `js/sync.ts`                   | Saving on this phone and to the signed-in account, whenever the store's data changes                          |
 | `js/timer.ts`                  | Rest timer, its beep, keeping the screen on                                                                   |
 | `js/cloud.ts`                  | Firebase config, Google sign-in, the account's copy and its dated copies                                      |
-| `vendor/`                      | Preact and htm, copied in unchanged; see its README                                                           |
 | `public/`                      | Copied into the site as is: the web app manifest and icon                                                     |
 | `vite.config.js`               | The build, and the offline cache (a service worker that caches every built file)                              |
 | `js/logic.test.ts`             | Logic tests (Vitest)                                                                                          |
 | `js/store.test.ts`             | Store action tests (Vitest)                                                                                   |
-| `tsconfig.json`                | Type check settings: strict for the TypeScript files                                                          |
-| `tsconfig.js.json`             | Type check for the screen code still in JavaScript (`app.js`, `views.js`), not strict                         |
+| `tsconfig.json`                | Type check settings: strict, for every file                                                                   |
 | `.github/workflows/check.yml`  | Tests, type check and build on every pull request, plus a semantic PR title                                   |
 | `.github/workflows/deploy.yml` | Builds and publishes the site to GitHub Pages on every push to main                                           |
 
