@@ -126,27 +126,37 @@ service cloud.firestore {
 | `js/app.js` | Draws the screen and handles every tap |
 | `js/sync.js` | Saving on this phone and to the signed-in account |
 | `js/timer.js` | Rest timer, its beep, keeping the screen on |
-| `vendor/` | Preact and htm, copied in unchanged; see its README |
 | `js/cloud.js` | Firebase config, Google sign-in, the account's copy and its dated copies |
-| `sw.js` | Offline cache; add new files to its `FILES` list |
+| `vendor/` | Preact and htm, copied in unchanged; see its README |
+| `public/` | Copied into the site as is: the web app manifest and icon |
+| `vite.config.js` | The build, and the offline cache (a service worker that caches every built file) |
 | `test.mjs` | Logic check |
 | `jsconfig.json` | Type check settings |
-| `.github/workflows/check.yml` | Runs both checks on every pull request |
+| `.github/workflows/check.yml` | Tests, type check and build on every pull request, plus a semantic PR title |
+| `.github/workflows/deploy.yml` | Builds and publishes the site to GitHub Pages on every push to main |
 
-Run locally:
-
-```bash
-python3 -m http.server 8765
-```
-
-Test and type check (both also run on every pull request):
+Set up once, then run locally (needs Node 22 or newer):
 
 ```bash
-node test.mjs
+npm install
 ```
 
 ```bash
-npx -p typescript@5.6.3 tsc -p jsconfig.json
+npm run dev
+```
+
+Test, type check and build (all three also run on every pull request):
+
+```bash
+npm test
+```
+
+```bash
+npm run check
+```
+
+```bash
+npm run build
 ```
 
 The type check reads the JSDoc types in `js/model.js` (`State`, `Workout`, `Exercise`, `Session`), so a misspelled field fails it. There is still no build step.
