@@ -2,8 +2,8 @@
 // Preact components written with htm: HTML-like templates, escaped for us, no build step.
 import { h } from "../vendor/preact.mjs";
 import htm from "../vendor/htm.mjs";
-import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock, duration } from "./model.js";
-import { tableText } from "./io.js";
+import { num, fmt, range, hint, setsText, setCount, machineOf, lastTime, topWeight, tally, clock, duration } from "./model";
+import { tableText } from "./io";
 const html = htm.bind(h);
 const notesLine = (notes) => (notes || []).map((n, i) => (n ? "Set " + (i + 1) + ": " + n : "")).filter(Boolean).join(" · ");
 

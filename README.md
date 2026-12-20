@@ -97,7 +97,7 @@ Finishing the workout saves what was logged, drops the today-only exercises and 
 
 ## Account (optional)
 
-Manage → Account → Sign in with Google signs in through Firebase. Signed in, the whole data is also kept as one document in the account (`users/{uid}` in Firestore) and loaded on any phone that signs in. It is saved a few seconds after a change and checked when the app opens or comes back to the front. When both sides changed, the newer one wins; on a phone's first sync, if both this phone and the account have data, the app asks which to keep. The Firebase config in `js/cloud.js` is public by design. Access is limited by this Firestore rule, so each account reads and writes only its own data:
+Manage → Account → Sign in with Google signs in through Firebase. Signed in, the whole data is also kept as one document in the account (`users/{uid}` in Firestore) and loaded on any phone that signs in. It is saved a few seconds after a change and checked when the app opens or comes back to the front. When both sides changed, the newer one wins; on a phone's first sync, if both this phone and the account have data, the app asks which to keep. The Firebase config in `js/cloud.ts` is public by design. Access is limited by this Firestore rule, so each account reads and writes only its own data:
 
 ```
 rules_version = '2';
@@ -120,18 +120,19 @@ service cloud.firestore {
 |---|---|
 | `index.html` | Page shell |
 | `styles.css` | All styling; colours are variables at the top, `.glass` is the floating material |
-| `js/model.js` | Data model, repair on load, progression rule, finishing a workout |
-| `js/io.js` | Import and export |
+| `js/model.ts` | Data types (`State`, `Workout`, `Exercise`, `Session`), repair on load, progression rule, finishing a workout |
+| `js/io.ts` | Import and export |
 | `js/views.js` | Every screen, as Preact components |
 | `js/app.js` | Draws the screen and handles every tap |
-| `js/sync.js` | Saving on this phone and to the signed-in account |
-| `js/timer.js` | Rest timer, its beep, keeping the screen on |
-| `js/cloud.js` | Firebase config, Google sign-in, the account's copy and its dated copies |
+| `js/sync.ts` | Saving on this phone and to the signed-in account |
+| `js/timer.ts` | Rest timer, its beep, keeping the screen on |
+| `js/cloud.ts` | Firebase config, Google sign-in, the account's copy and its dated copies |
 | `vendor/` | Preact and htm, copied in unchanged; see its README |
 | `public/` | Copied into the site as is: the web app manifest and icon |
 | `vite.config.js` | The build, and the offline cache (a service worker that caches every built file) |
-| `test.mjs` | Logic check |
-| `jsconfig.json` | Type check settings |
+| `js/logic.test.ts` | Logic tests (Vitest) |
+| `tsconfig.json` | Type check settings: strict for the TypeScript files |
+| `tsconfig.js.json` | Type check for the screen code still in JavaScript (`app.js`, `views.js`), not strict |
 | `.github/workflows/check.yml` | Tests, type check and build on every pull request, plus a semantic PR title |
 | `.github/workflows/deploy.yml` | Builds and publishes the site to GitHub Pages on every push to main |
 
@@ -159,6 +160,6 @@ npm run check
 npm run build
 ```
 
-The type check reads the JSDoc types in `js/model.js` (`State`, `Workout`, `Exercise`, `Session`), so a misspelled field fails it. There is still no build step.
+The logic is TypeScript in strict mode, typed by `State`, `Workout`, `Exercise` and `Session` in `js/model.ts`, so a misspelled field or an unchecked empty value fails the check.
 
 Deploy by pushing to `main`. The phone picks up a new version on the second launch after the push, or straight away with Manage → Update app.
