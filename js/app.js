@@ -1,7 +1,7 @@
 // Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, summary, tally, clock, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
+import { normState, normEx, num, fmt, today, uid, finish, summary, tally, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
-import { Workout, layerHTML } from "./views.js";
+import { Workout, Layer } from "./views.js";
 import { h, render as draw } from "../vendor/preact.mjs";
 import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote, saveBackup, listBackups, readBackup, deleteBackup } from "./cloud.js";
 
@@ -15,7 +15,7 @@ let state = load();
 let meta = {};
 try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
 let syncing = false, syncTimer;
-let dirty = false, saveErr = false, saveTimer, toastTimer, sheetWasOpen = false;
+let dirty = false, saveErr = false, saveTimer, toastTimer;
 const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null, rest: null }; // pick: {ex, set}; rest: {until, total, over?}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
 
 const cur = () => state.workouts.find((w) => w.id === state.active) ?? null;
@@ -84,8 +84,9 @@ document.addEventListener("visibilitychange", () => { // don't lose the last tap
 });
 
 /* ---------- rendering ---------- */
-/** The workout screen. Preact updates only what changed, so fields keep focus and the tabs keep their scroll. */
+/** The workout screen, and the dock and sheet above it. Preact updates only what changed, so fields keep focus. */
 const drawApp = () => draw(h(Workout, { state, w: cur(), ui, status: statusText() }), app);
+const drawLayer = () => draw(h(Layer, { state, w: cur(), ui }), layer);
 function render() {
   const w = cur(), root = document.documentElement;
   // Hold the page at its old height while it is rebuilt. When the page gets shorter (the pad closes,
@@ -93,9 +94,8 @@ function render() {
   // Finish bar stuck mid-screen, so scroll back into range first and only then let it shrink.
   document.body.style.minHeight = root.scrollHeight + "px";
   drawApp();
-  layer.innerHTML = layerHTML(state, w, ui, !!ui.sheet && !sheetWasOpen);
-  sheetWasOpen = !!ui.sheet;
-  document.body.classList.toggle("locked", sheetWasOpen);
+  drawLayer();
+  document.body.classList.toggle("locked", !!ui.sheet);
   const pad = !ui.sheet && layer.querySelector(".pad");
   document.body.classList.toggle("picking", !!pad);
   if (pad) { // keep the picked set and its note field in view above the pad
@@ -131,7 +131,7 @@ function startRest(secs) {
   restTick = setInterval(tickRest, 250);
 }
 function tickRest() {
-  const r = ui.rest, el = $("rest");
+  const r = ui.rest;
   if (!r || r.over) { clearInterval(restTick); return; }
   const left = Math.ceil((r.until - Date.now()) / 1000);
   if (left <= 0) {
@@ -141,9 +141,7 @@ function tickRest() {
     setTimeout(() => { if (ui.rest === r) { ui.rest = null; render(); } }, 10000);
     return;
   }
-  if (!el) return;
-  el.querySelector(".t b").textContent = clock(left);
-  el.style.setProperty("--p", ((100 * left) / r.total).toFixed(1) + "%");
+  drawLayer();
 }
 function beep() {
   navigator.vibrate?.(400); // Android; iPhones don't vibrate from the web
@@ -398,7 +396,7 @@ function act(a, d) {
       const plan = imp?.plan || (imp?.exercises && [{ name: "Workout 1", exercises: imp.exercises }])
         || imp?.backup?.workouts.map((x) => ({ name: x.name, exercises: x.exercises }));
       if (!plan) { toast(imp?.history ? "That’s history. Use Add as new workout to add it." : "Nothing to import. Paste your plan with its DAY headings."); break; }
-      if (ui.confirm !== "impall") { ui.confirm = "impall"; render(); $("imp").value = raw; break; }
+      if (ui.confirm !== "impall") { ui.confirm = "impall"; render(); break; }
       ui.confirm = null;
       replacePlan(state, plan);
       ui.sheet = null;
@@ -410,7 +408,7 @@ function act(a, d) {
     case "impnew": case "imprep": {
       const raw = val("imp"), imp = parseImport(raw);
       if (!imp) { toast("Nothing to import. Paste a table with one exercise per line."); break; }
-      if (a === "imprep" && !imp.plan && !imp.history && ui.confirm !== "imprep") { ui.confirm = "imprep"; render(); $("imp").value = raw; break; }
+      if (a === "imprep" && !imp.plan && !imp.history && ui.confirm !== "imprep") { ui.confirm = "imprep"; render(); break; }
       ui.confirm = null;
       let done = "Imported";
       if (imp.history) {
