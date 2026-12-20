@@ -7,9 +7,8 @@
     "moduleResolution": "bundler",
     "lib": ["es2023", "dom", "dom.iterable"],
     "types": ["node", "vite/client"],
-    "allowJs": true,
-    "checkJs": false,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "jsx": "react-jsx"
   },
   "include": ["js"]
 }

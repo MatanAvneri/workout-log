@@ -1,7 +1,9 @@
 // The rest timer between sets, its end beep, and keeping the screen on during a session.
 // ponytail: runs only while the app is open (the screen is kept on for it); a web app can't ring on a locked phone.
 
-export let rest: { until: number; total: number; over?: boolean } | null = null;
+/** A running rest: when it ends (ms), its full length (s), and over once it has ended. */
+export type RestTimer = { until: number; total: number; over?: boolean };
+export let rest: RestTimer | null = null;
 let tick: ReturnType<typeof setInterval> | undefined,
   audio: AudioContext | undefined,
   redraw = (_ended: boolean) => {};
@@ -20,6 +22,7 @@ export function startRest(secs: number) {
   rest = { until: Date.now() + secs * 1000, total: secs };
   clearInterval(tick);
   tick = setInterval(step, 250);
+  redraw(true);
 }
 export function addRest(secs: number) {
   if (!rest || rest.over) return;
@@ -30,6 +33,7 @@ export function addRest(secs: number) {
 export function stopRest() {
   rest = null;
   clearInterval(tick);
+  redraw(true);
 }
 
 function step() {

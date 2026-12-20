@@ -20,6 +20,7 @@ import {
 import type { State, Workout, Exercise, ExerciseForm } from "./model";
 import { parseImport, runImport, sessionForm, sessionFrom, replaceSession } from "./io";
 import type { SessionForm } from "./io";
+import type { RestTimer } from "./timer";
 
 /** The set whose rep pad is open. */
 export type Pick = { exercise: string; set: number };
@@ -35,6 +36,9 @@ export type Ui = {
   cloud: boolean;
   user: string | null; // user: the signed-in email
   backups: string[] | "loading" | null; // the account's dated copies, once listed
+  rest: RestTimer | null; // a copy of the rest timer, renewed on every tick (timer.ts)
+  toast: string | null; // the short message at the bottom
+  status: string; // the line under the workout's name: where the data is saved
 };
 export type AppState = { data: State; ui: Ui };
 
@@ -46,7 +50,17 @@ const exerciseIn = (data: State, id: string) =>
 export function createAppStore(initial: State, cloud = false) {
   const store = createStore<AppState>()(() => ({
     data: initial,
-    ui: { pick: null, sheet: null, confirm: null, cloud, user: null, backups: null },
+    ui: {
+      pick: null,
+      sheet: null,
+      confirm: null,
+      cloud,
+      user: null,
+      backups: null,
+      rest: null,
+      toast: null,
+      status: "",
+    },
   }));
   const get = store.getState;
 
