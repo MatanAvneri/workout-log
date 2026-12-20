@@ -1,92 +1,33 @@
-// Wiring: holds the state, saves it on this phone, renders, and handles every tap.
-import { normState, normEx, num, fmt, today, uid, finish, summary, tally, setCount, addSet, removeSet, borrowHistory, machineOf, syncAction, oldBackups } from "./model.js";
+// Wiring: draws the screen and turns every tap into a change to the state. Saving is in sync.js, the rest timer in timer.js.
+import { normState, normEx, num, fmt, today, uid, finish, summary, tally, setCount, addSet, removeSet, borrowHistory, machineOf } from "./model.js";
 import { parseImport, mergePlan, mergeHistory, keepHistory, historyText, replacePlan, planText, sessionForm, sessionFrom, replaceSession } from "./io.js";
 import { Workout, Layer } from "./views.js";
 import { h, render as draw } from "../vendor/preact.mjs";
-import { FIREBASE, signIn, signOut, watchUser, accountId, pullRemote, pushRemote, saveBackup, listBackups, readBackup, deleteBackup } from "./cloud.js";
+import { FIREBASE, signIn, signOut, watchUser, saveBackup, listBackups, readBackup } from "./cloud.js";
+import { state, setState, onSync, flush, touch, sync, statusText } from "./sync.js";
+import { rest, onRest, startRest, addRest, stopRest, keepAwake } from "./timer.js";
 
-const KEY = "workout-log"; // data lives in this phone's localStorage; when signed in, a copy is kept in the account
-const SYNC = "workout-log-sync"; // { uid, at: last change here, seen: account copy's time when they last matched }
 /** @type {(id: string) => any} */ // any: form fields are read as .value/.checked without a cast at every use
 const $ = (id) => document.getElementById(id);
 const app = $("app"), layer = $("layer"), toastEl = $("toast");
-
-let state = load();
-let meta = {};
-try { meta = JSON.parse(localStorage.getItem(SYNC) || "{}") || {}; } catch {}
-let syncing = false, syncTimer;
-let dirty = false, saveErr = false, saveTimer, toastTimer;
-const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null, rest: null }; // pick: {ex, set}; rest: {until, total, over?}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
+let toastTimer;
+const ui = { pick: null, sheet: null, confirm: null, cloud: !!FIREBASE, user: null, backups: null }; // pick: {ex, set}; sheet: {type, id?, isNew?, draft?}; user: signed-in email; backups: dated copy ids | "loading"
 
 const cur = () => state.workouts.find((w) => w.id === state.active) ?? null;
 const findEx = (id) => cur()?.exercises.find((e) => e.id === id) ?? null;
 const val = (id) => $(id)?.value ?? "";
-
-/* ---------- storage ---------- */
-function load() {
-  let s = null;
-  try { s = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
-  return normState(s);
-}
-function flush() {
-  if (!dirty) return;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); saveErr = false; } catch { saveErr = true; }
-  dirty = false;
-  drawApp(); // the status line
-}
-function saveMeta() { try { localStorage.setItem(SYNC, JSON.stringify(meta)); } catch {} }
-function touch() {
-  dirty = true; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 500);
-  meta.at = Date.now(); saveMeta();
-  clearTimeout(syncTimer); syncTimer = setTimeout(sync, 3000); // a burst of taps goes up as one save
-}
-
-/** Bring this phone and the account's copy in line. Quiet when signed out or offline; retried on the next change or launch. */
-async function sync() {
-  const id = accountId();
-  if (!id || syncing) return;
-  syncing = true;
-  try {
-    flush();
-    const remote = await pullRemote();
-    let act = syncAction({ remote: remote?.at ?? null, at: meta.at || 0, seen: meta.seen || 0, sameAccount: meta.uid === id,
-      localEmpty: !state.workouts.length && !state.sessions.length });
-    if (act === "ask") act = confirm("Your account already has workouts saved.\n\nOK: use the account's copy on this phone.\nCancel: keep this phone's data and save it to the account.") ? "pull" : "push";
-    if (act === "pull") {
-      state = normState(JSON.parse(remote.data));
-      localStorage.setItem(KEY, JSON.stringify(state));
-      meta = { ...meta, uid: id, at: remote.at, seen: remote.at };
-      ui.pick = null;
-      render();
-    } else if (act === "push") {
-      const at = meta.at || Date.now(), data = JSON.stringify(state);
-      await pushRemote(data, at);
-      meta = { ...meta, uid: id, at, seen: at };
-      saveMeta(); // the main copy is saved even if the dated copy below fails
-      await saveBackup(today(), data, at); // today's dated copy, replaced by each save today
-      if (meta.pruned !== today()) { for (const old of oldBackups(await listBackups())) await deleteBackup(old); meta.pruned = today(); }
-    } else meta.uid = id;
-    saveMeta();
-  } catch (err) {
-    if (!/fetch|network|load failed/i.test(String(err))) toast("Couldn’t save to your account: " + err.message);
-  } finally {
-    syncing = false;
-    drawApp(); // the status line
-  }
-}
 function changed() { touch(); render(); }
-const statusText = () => saveErr ? "This phone can’t store changes right now."
-  : !ui.user ? "Saved on this phone only"
-  : meta.uid === accountId() && (meta.seen || 0) >= (meta.at || 0) ? "Saved on this phone and your account"
-  : "Saved on this phone; account copy updates when online";
+
+onSync((pulled) => { if (pulled) { ui.pick = null; render(); } else drawApp(); }, toast); // drawApp: the status line
+onRest((ended) => (ended ? render() : drawLayer()));
 document.addEventListener("visibilitychange", () => { // don't lose the last tap when the app is closed; check the account on return
   if (document.hidden) { flush(); sync(); } else { sync(); render(); } // render: catch up the rest timer and keep the screen on again
 });
 
 /* ---------- rendering ---------- */
 /** The workout screen, and the dock and sheet above it. Preact updates only what changed, so fields keep focus. */
-const drawApp = () => draw(h(Workout, { state, w: cur(), ui, status: statusText() }), app);
-const drawLayer = () => draw(h(Layer, { state, w: cur(), ui }), layer);
+const drawApp = () => draw(h(Workout, { state, w: cur(), ui, status: statusText(!!ui.user) }), app);
+const drawLayer = () => draw(h(Layer, { state, w: cur(), ui, rest }), layer);
 function render() {
   const w = cur(), root = document.documentElement;
   // Hold the page at its old height while it is rebuilt. When the page gets shorter (the pad closes,
@@ -106,57 +47,9 @@ function render() {
   const end = Math.max(0, app.getBoundingClientRect().bottom + scrollY - root.clientHeight); // furthest scroll once shrunk
   if (scrollY > end) scrollTo(0, end);
   document.body.style.minHeight = "";
-  keepAwake(tally(w).done > 0 || !!ui.rest);
+  keepAwake(tally(w).done > 0 || !!rest);
 }
 
-/* ---------- keep the screen on during a session ---------- */
-let lock = null; // the WakeLockSentinel, or "asking" while the request is out
-function keepAwake(on) {
-  if (on && !lock && !document.hidden && navigator.wakeLock) {
-    lock = "asking";
-    navigator.wakeLock.request("screen")
-      .then((l) => { lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; }); }) // the phone drops it when the app is hidden
-      .catch(() => (lock = null));
-  } else if (!on && lock && lock !== "asking") { lock.release().catch(() => {}); lock = null; }
-}
-
-/* ---------- rest timer ---------- */
-// ponytail: runs only while the app is open (the screen is kept on for it); a web app can't ring on a locked phone.
-let restTick, audio;
-function startRest(secs) {
-  if (!secs) return;
-  try { audio ??= new AudioContext(); audio.resume(); } catch {} // created on this tap, so iOS lets the end beep play
-  ui.rest = { until: Date.now() + secs * 1000, total: secs };
-  clearInterval(restTick);
-  restTick = setInterval(tickRest, 250);
-}
-function tickRest() {
-  const r = ui.rest;
-  if (!r || r.over) { clearInterval(restTick); return; }
-  const left = Math.ceil((r.until - Date.now()) / 1000);
-  if (left <= 0) {
-    r.over = true;
-    beep();
-    render();
-    setTimeout(() => { if (ui.rest === r) { ui.rest = null; render(); } }, 10000);
-    return;
-  }
-  drawLayer();
-}
-function beep() {
-  navigator.vibrate?.(400); // Android; iPhones don't vibrate from the web
-  if (!audio) return;
-  const t = audio.currentTime;
-  for (const k of [0, 0.3, 0.6]) {
-    const o = audio.createOscillator(), g = audio.createGain();
-    o.frequency.value = 880;
-    g.gain.setValueAtTime(0.3, t + k);
-    g.gain.exponentialRampToValueAtTime(0.001, t + k + 0.2);
-    o.connect(g).connect(audio.destination);
-    o.start(t + k);
-    o.stop(t + k + 0.22);
-  }
-}
 function toast(text) {
   toastEl.textContent = text;
   toastEl.hidden = false;
@@ -240,14 +133,14 @@ function act(a, d) {
       if (!w) break;
       const sum = summary(w);
       finish(state, w);
-      ui.pick = null; ui.rest = null;
+      ui.pick = null; stopRest();
       ui.sheet = { type: "done", sum };
       changed();
       break;
     }
     case "unpick": ui.pick = null; render(); break;
-    case "restadd": if (ui.rest && !ui.rest.over) { ui.rest.until += +d.s * 1000; ui.rest.total = Math.max(ui.rest.total + +d.s, 1); tickRest(); } break;
-    case "restskip": ui.rest = null; render(); break;
+    case "restadd": addRest(+d.s); break;
+    case "restskip": stopRest(); render(); break;
 
     case "saveex": {
       const t = s && w && (s.isNew ? s.draft : findEx(s.id));
@@ -379,7 +272,7 @@ function act(a, d) {
         .then(() => readBackup(d.id))
         .then((data) => {
           if (!data) throw new Error("that copy is empty");
-          state = normState(JSON.parse(data));
+          setState(normState(JSON.parse(data)));
           ui.sheet = null; ui.pick = null; ui.backups = null;
           changed(); // saved here and, a few seconds later, to the account
           toast("Restored the copy from " + d.id);
@@ -416,7 +309,7 @@ function act(a, d) {
         done = n ? "Imported " + n + " session" + (n === 1 ? "" : "s") : "Those sessions are already here";
       } else if (imp.plan) mergePlan(state, imp.plan);
       else if (imp.backup) {
-        if (a === "imprep") state = imp.backup;
+        if (a === "imprep") setState(imp.backup);
         else for (const x of imp.backup.workouts) { x.id = uid(); state.workouts.push(x); state.active = x.id; }
       } else if (a === "impnew") {
         const nw = { id: uid(), name: "Workout " + (state.workouts.length + 1), exercises: imp.exercises };

@@ -71,13 +71,13 @@ function ExerciseCard({ e, pick }) {
  * Sheet fields are uncontrolled (defaultValue): a redraw, like the rest timer's, never overwrites typing.
  * Each sheet is keyed by what it shows, so opening another one starts from fresh fields.
  */
-export function Layer({ state, w, ui }) {
+export function Layer({ state, w, ui, rest }) {
   const s = ui.sheet;
   if (!s) {
     const { done, total } = tally(w), pad = ui.pick && w?.exercises.find((x) => x.id === ui.pick.ex);
-    if (!ui.rest && !pad && !done) return null;
+    if (!rest && !pad && !done) return null;
     return html`<div class="dock" key="dock">
-      ${ui.rest && html`<${Rest} r=${ui.rest} />`}
+      ${rest && html`<${Rest} r=${rest} />`}
       ${pad ? html`<${Pad} e=${pad} i=${ui.pick.set} />`
         : done > 0 && html`<div class="bar glass"><button class="primary" data-a="finish">Finish workout · ${done} of ${total} sets</button></div>`}
     </div>`;

@@ -122,8 +122,11 @@ service cloud.firestore {
 | `styles.css` | All styling; colours are variables at the top, `.glass` is the floating material |
 | `js/model.js` | Data model, repair on load, progression rule, finishing a workout |
 | `js/io.js` | Import and export |
-| `js/views.js` | HTML for each screen |
-| `js/app.js` | Storage and one handler per button |
+| `js/views.js` | Every screen, as Preact components |
+| `js/app.js` | Draws the screen and handles every tap |
+| `js/sync.js` | Saving on this phone and to the signed-in account |
+| `js/timer.js` | Rest timer, its beep, keeping the screen on |
+| `vendor/` | Preact and htm, copied in unchanged; see its README |
 | `js/cloud.js` | Firebase config, Google sign-in, the account's copy and its dated copies |
 | `sw.js` | Offline cache; add new files to its `FILES` list |
 | `test.mjs` | Logic check |
