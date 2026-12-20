@@ -11,7 +11,8 @@ export default defineConfig({
       manifest: false, // public/manifest.webmanifest is used as it is
       workbox: {
         globPatterns: ["**/*.{js,css,html,png,webmanifest}"], // every built file is cached for offline use
-        skipWaiting: true, clientsClaim: true, // a new version takes over on the next launch
+        skipWaiting: true,
+        clientsClaim: true, // a new version takes over on the next launch
       },
     }),
   ],

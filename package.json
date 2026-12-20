@@ -7,16 +7,19 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check": "tsc && tsc -p tsconfig.js.json"
+    "check": "tsc && tsc -p tsconfig.js.json && oxlint --deny-warnings && oxfmt --check",
+    "format": "oxfmt"
+  },
+  "dependencies": {
+    "zustand": "5.1.0"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
+    "oxfmt": "0.83.0",
+    "oxlint": "1.98.0",
     "typescript": "7.1.2",
     "vite": "8.4.4",
     "vite-plugin-pwa": "2.0.0",
     "vitest": "5.1.2"
-  },
-  "dependencies": {
-    "zustand": "5.1.0"
   }
 }
