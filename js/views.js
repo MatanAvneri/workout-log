@@ -144,24 +144,24 @@ function EditExercise({ w, ui }) {
   const s = ui.sheet, e = s.isNew ? s.draft : w?.exercises.find((x) => x.id === s.id);
   if (!e) return null;
   return html`<${Title} t=${s.swap ? "Swap for today" : s.isNew ? "Add an exercise" : "Edit exercise"} />
-    <label>Name<input type="text" id="f-name" defaultValue=${e.name} /></label>
+    <label>Name<input type="text" name="name" defaultValue=${e.name} /></label>
     <div class="grid2">
-      <label>Weight<input type="text" id="f-weight" defaultValue=${e.weight} placeholder="50, or “light”" /></label>
-      <label>Step for − and +<input type="number" id="f-step" inputmode="decimal" step="any" defaultValue=${e.step} /></label>
+      <label>Weight<input type="text" name="weight" defaultValue=${e.weight} placeholder="50, or “light”" /></label>
+      <label>Step for − and +<input type="number" name="step" inputmode="decimal" step="any" defaultValue=${e.step} /></label>
     </div>
     <div class="grid3">
-      <label>Sets<input type="number" id="f-sets" inputmode="numeric" defaultValue=${e.sets} /></label>
-      <label>Reps from<input type="number" id="f-min" inputmode="numeric" defaultValue=${e.min} /></label>
-      <label>Reps to<input type="number" id="f-max" inputmode="numeric" defaultValue=${e.max} /></label>
+      <label>Sets<input type="number" name="sets" inputmode="numeric" defaultValue=${e.sets} /></label>
+      <label>Reps from<input type="number" name="min" inputmode="numeric" defaultValue=${e.min} /></label>
+      <label>Reps to<input type="number" name="max" inputmode="numeric" defaultValue=${e.max} /></label>
     </div>
-    <label>Rest between sets, in seconds (0 for no timer)<input type="number" id="f-rest" inputmode="numeric" defaultValue=${e.rest} /></label>
-    <label>Kind<select id="f-tag">
+    <label>Rest between sets, in seconds (0 for no timer)<input type="number" name="rest" inputmode="numeric" defaultValue=${e.rest} /></label>
+    <label>Kind<select name="tag">
       <option value="">Main lift</option>
       <option value="warmup" selected=${e.tag === "warmup"}>Warm-up</option>
       <option value="optional" selected=${e.tag === "optional"}>Optional</option>
     </select></label>
-    <label>Machines (optional)<input type="text" id="f-machines" defaultValue=${e.machines.join(", ")} placeholder="Cable, Smith machine" /></label>
-    ${s.isNew && html`<label class="check"><input type="checkbox" id="f-temp" defaultChecked=${!!s.swap} disabled=${!!s.swap} /> Only for today’s session</label>`}
+    <label>Machines (optional)<input type="text" name="machines" defaultValue=${e.machines.join(", ")} placeholder="Cable, Smith machine" /></label>
+    ${s.isNew && html`<label class="check"><input type="checkbox" name="temp" defaultChecked=${!!s.swap} disabled=${!!s.swap} /> Only for today’s session</label>`}
     <div class="row"><button class="btn solid" data-a="saveex">Save exercise</button></div>
     ${!s.isNew && html`
       <div class="row">

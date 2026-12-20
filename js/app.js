@@ -56,16 +56,19 @@ function toast(text) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (toastEl.hidden = true), 2200);
 }
-function copy(text, done, fallback) {
+/** Copy to the clipboard; the fallback runs where the browser won't allow it. */
+function copy(text, done, fallback = () => toast("Copying isn’t allowed here. Use Save backup file under Manage.")) {
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => toast(done), fallback);
   else fallback();
 }
 
 /* ---------- actions: one case per data-a value ---------- */
 function act(a, d) {
-  const w = cur(), s = ui.sheet;
+  const w = cur(), s = ui.sheet, armed = ui.confirm;
   let e = d.id ? findEx(d.id) : null;
-  if (!["delex", "delw", "imprep", "impall", "delsess", "restore"].includes(a)) ui.confirm = null;
+  ui.confirm = null; // any other tap disarms a "Tap again"
+  /** For a button that says "Tap again to …": true on its second tap in a row; the first tap only arms it. */
+  const sure = (key) => { if (armed === key) return true; ui.confirm = key; render(); return false; };
 
   switch (a) {
     case "day": scrollTo(0, 0); state.active = d.id; ui.pick = null; changed(); break; // to the top first, so the page never shrinks under the scroll
@@ -133,8 +136,7 @@ function act(a, d) {
     case "saveex": {
       const t = s && w && (s.isNew ? s.draft : findEx(s.id));
       if (!t) break;
-      const fields = { name: val("f-name"), tag: val("f-tag"), weight: val("f-weight"), step: val("f-step"), rest: val("f-rest"),
-        sets: val("f-sets"), min: val("f-min"), max: val("f-max"), machines: val("f-machines"), temp: !!$("f-temp")?.checked };
+      const fields = Object.fromEntries([...layer.querySelectorAll(".sheet [name]")].map((el) => [el.name, el.type === "checkbox" ? el.checked : el.value]));
       saveExercise(state, w, t, fields, s);
       ui.sheet = null;
       changed();
@@ -163,19 +165,17 @@ function act(a, d) {
       break;
     }
     case "delex":
-      if (ui.confirm !== "delex") { ui.confirm = "delex"; render(); break; }
-      ui.confirm = null;
+      if (!sure("delex")) break;
       e = s && findEx(s.id);
       if (e) { w.exercises.splice(w.exercises.indexOf(e), 1); ui.sheet = null; changed(); }
       break;
     case "delw":
-      if (ui.confirm !== "delw") { ui.confirm = "delw"; render(); break; }
-      ui.confirm = null;
+      if (!sure("delw")) break;
       if (w) { state.workouts.splice(state.workouts.indexOf(w), 1); state.active = state.workouts[0]?.id ?? null; ui.sheet = null; changed(); }
       break;
 
     case "copyhist":
-      copy(historyText(state), "History copied", () => toast("Copying isn’t allowed here. Use Save backup file under Manage."));
+      copy(historyText(state), "History copied");
       break;
     case "editsess": {
       const x = state.sessions[+d.i];
@@ -195,8 +195,7 @@ function act(a, d) {
     }
     case "delsess":
       if (!s?.draft) break;
-      if (ui.confirm !== "delsess") { ui.confirm = "delsess"; render(); break; }
-      ui.confirm = null;
+      if (!sure("delsess")) break;
       replaceSession(state, s.i, null);
       ui.sheet = { type: "history" };
       changed();
@@ -204,7 +203,7 @@ function act(a, d) {
       break;
     case "copysess": {
       const x = state.sessions[+d.i];
-      if (x) copy(historyText(state, [x]), "Session copied", () => toast("Copying isn’t allowed here. Use Save backup file under Manage."));
+      if (x) copy(historyText(state, [x]), "Session copied");
       break;
     }
     case "copy":
@@ -244,8 +243,7 @@ function act(a, d) {
         .catch((err) => { ui.backups = null; render(); toast("Couldn’t load the copies: " + err.message); });
       break;
     case "restore": {
-      if (ui.confirm !== "restore:" + d.id) { ui.confirm = "restore:" + d.id; render(); break; }
-      ui.confirm = null;
+      if (!sure("restore:" + d.id)) break;
       const now = new Date(), stamp = today() + "-before-restore-" + String(now.getHours()).padStart(2, "0") + String(now.getMinutes()).padStart(2, "0");
       flush();
       saveBackup(stamp, JSON.stringify(state), Date.now()) // keep what is being replaced, so a restore can be undone too
@@ -262,13 +260,12 @@ function act(a, d) {
     }
     case "signout": signOut().then(() => toast("Signed out")).catch(() => {}); break;
     case "copyall":
-      copy(planText(state), "All workouts copied", () => toast("Copying isn’t allowed here. Use Save backup file."));
+      copy(planText(state), "All workouts copied");
       break;
     case "impnew": case "imprep": case "impall": {
       const imp = parseImport(val("imp")), mode = a === "impnew" ? "new" : a === "imprep" ? "this" : "all";
       const replaces = mode === "all" ? !!imp && !imp.history : mode === "this" && !!imp && !imp.plan && !imp.history;
-      if (replaces && ui.confirm !== a) { ui.confirm = a; render(); break; } // ask once before replacing workouts
-      ui.confirm = null;
+      if (replaces && !sure(a)) break; // ask once before replacing workouts
       const r = runImport(state, w, imp, mode);
       if (r.error) { toast(r.error); break; }
       if (r.state) setState(r.state);
