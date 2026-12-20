@@ -134,6 +134,7 @@ service cloud.firestore {
 | `vite.config.js`               | The build, and the offline cache (a service worker that caches every built file)                              |
 | `js/logic.test.ts`             | Logic tests (Vitest)                                                                                          |
 | `js/store.test.ts`             | Store action tests (Vitest)                                                                                   |
+| `js/app.test.tsx`              | Component tests: the app drawn in jsdom and used by tapping and typing (Testing Library)                      |
 | `tsconfig.json`                | Type check settings: strict, for every file                                                                   |
 | `.github/workflows/check.yml`  | Tests, type check and build on every pull request, plus a semantic PR title                                   |
 | `.github/workflows/deploy.yml` | Builds and publishes the site to GitHub Pages on every push to main                                           |
