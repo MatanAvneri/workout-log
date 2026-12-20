@@ -135,7 +135,7 @@ service cloud.firestore {
 | `.github/workflows/check.yml` | Tests, type check and build on every pull request, plus a semantic PR title |
 | `.github/workflows/deploy.yml` | Builds and publishes the site to GitHub Pages on every push to main |
 
-Set up once, then run locally (needs Node 22 or newer):
+Set up once, then run locally (with the Node version in `.nvmrc`):
 
 ```bash
 npm install
