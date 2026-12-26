@@ -23,6 +23,14 @@ export function Done({ summary }: { summary: Extract<SheetState, { type: "done" 
       ) : (
         <p className="note">Same as last time across the board. Steady counts too.</p>
       )}
+      {summary.next.length > 0 && (
+        <>
+          <h3>Next time</h3>
+          {summary.next.map((item) => (
+            <Row key={item.n} left={item.n} right={item.text} />
+          ))}
+        </>
+      )}
     </>
   );
 }

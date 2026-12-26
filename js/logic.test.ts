@@ -24,6 +24,7 @@ import {
   lastTime,
   minutes,
   duration,
+  nextWeights,
 } from "./model";
 import {
   parseTable,
@@ -650,4 +651,88 @@ test("importing: errors change nothing; each mode adds, replaces one, or replace
     (runImport(state, state.workouts[0], backup, "this") as any).state,
     (backup as { backup: State }).backup,
   );
+});
+
+test("plan weights per set: typed in Edit exercise, used when a set is logged, kept tidy", () => {
+  const state = normState({
+    workouts: [
+      {
+        id: "w",
+        name: "Legs",
+        exercises: [{ id: "press", name: "Press", weight: "100", sets: 3, min: 8, max: 12 }],
+      },
+    ],
+  });
+  const workout = state.workouts[0],
+    form = (setWeights: string) => ({
+      name: "Press",
+      tag: "",
+      weight: "100",
+      step: "5",
+      rest: "60",
+      sets: "3",
+      min: "8",
+      max: "12",
+      machines: "",
+      setWeights,
+    });
+  let press = saveExercise(state, workout, workout.exercises[0], form("100, 100 kg, 80"));
+  assert.deepEqual(press.setWeights, [null, null, "80"]); // only the set that differs
+  logRep(workout, press, 0, 10);
+  logRep(workout, press, 1, 9);
+  logRep(workout, press, 2, 12);
+  assert.deepEqual(press.todayWs, [null, null, "80"]); // the drop set starts at its plan weight, not the set before's
+  assert.equal(
+    setsText(press.today as number[], press.todayWs, press.weight),
+    "10 @100, 9 @100, 12 @80",
+  );
+  press = saveExercise(state, workout, press, form("90, 90, 90"));
+  assert.equal(press.weight, "90"); // every set the same: that is the exercise's weight
+  assert.deepEqual(press.setWeights, []);
+  press = saveExercise(state, workout, press, form(""));
+  assert.deepEqual(press.setWeights, []);
+  assert.deepEqual(normEx({ setWeights: ["50", null, 7] }).setWeights, ["50", null, "7"]); // repaired on load
+});
+
+test("a change for next time goes into that set's plan weight when the workout is finished", () => {
+  const state = normState({
+    workouts: [
+      {
+        id: "w",
+        name: "Push",
+        exercises: [
+          { id: "bench", name: "Bench", weight: "60", sets: 3, min: 8, max: 12 },
+          { id: "curl", name: "Curl", weight: "light", sets: 2, min: 10, max: 12 },
+        ],
+      },
+    ],
+  });
+  const workout = state.workouts[0],
+    [bench, curl] = workout.exercises;
+  for (const setIndex of [0, 1, 2]) logRep(workout, bench, setIndex, 10);
+  bench.todayWs[2] = "50"; // a drop set today
+  bench.todayNext = ["+2.5", null, "−5"]; // the phone's minus sign works too
+  logRep(workout, curl, 0, 12);
+  curl.todayNext = ["+2", "8"]; // "light" can't go up by 2; 8 is a weight of its own
+  assert.deepEqual(
+    [...nextWeights(bench)],
+    [
+      [0, "62.5"],
+      [2, "45"],
+    ],
+  ); // from the weight each set was done at
+  assert.deepEqual([...nextWeights(curl)], [[1, "8"]]);
+  assert.deepEqual(summary(workout).next, [
+    { n: "Bench", text: "Set 1 → 62.5, Set 3 → 45" },
+    { n: "Curl", text: "Set 2 → 8" },
+  ]);
+  finish(state, workout);
+  assert.equal(bench.weight, "60");
+  assert.deepEqual(bench.setWeights, ["62.5", null, "45"]);
+  assert.deepEqual(bench.todayNext, []);
+  for (const setIndex of [0, 1, 2]) logRep(workout, bench, setIndex, 10);
+  bench.todayNext = [null, "+2.5", "62.5"];
+  finish(state, workout); // every set now at 62.5
+  assert.equal(bench.weight, "62.5");
+  assert.deepEqual(bench.setWeights, []);
 });

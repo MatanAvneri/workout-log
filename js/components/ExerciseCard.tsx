@@ -1,6 +1,6 @@
 // One exercise of the open workout: its weight, machines, today's sets and the advice for next time.
 import { actions } from "../state";
-import { fmt, num, range, hint, setCount, machineOf, lastTime } from "../model";
+import { fmt, num, range, hint, setCount, machineOf, lastTime, nextWeights } from "../model";
 import type { Exercise } from "../model";
 import type { Pick } from "../store";
 
@@ -32,6 +32,10 @@ export function ExerciseCard({ exercise, pick }: { exercise: Exercise; pick: Pic
   const advice = hint(exercise);
   const lastNote = picked >= 0 ? exercise.last?.notes?.[picked] : null;
   const ownWeight = picked >= 0 ? (exercise.todayWs[picked] ?? "") : "";
+  const nextWeight = picked >= 0 ? nextWeights(exercise).get(picked) : undefined;
+  /** The weight set setIndex is done at when it isn't the exercise's: today's own, else the plan's. */
+  const setWeight = (setIndex: number) =>
+    exercise.todayWs[setIndex] ?? exercise.setWeights[setIndex] ?? null;
 
   return (
     <section className="card ex">
@@ -111,7 +115,7 @@ export function ExerciseCard({ exercise, pick }: { exercise: Exercise; pick: Pic
               ? "empty"
               : reps >= exercise.max
                 ? "top"
-                : reps < exercise.min && !exercise.todayWs[setIndex]
+                : reps < exercise.min && !setWeight(setIndex)
                   ? "low"
                   : "";
           return (
@@ -119,14 +123,18 @@ export function ExerciseCard({ exercise, pick }: { exercise: Exercise; pick: Pic
               key={setIndex}
               className={["set", tone, picked === setIndex ? "on" : ""].join(" ")}
               aria-label={
-                "Set " + (setIndex + 1) + (reps == null ? ", not logged" : ", " + reps + " reps")
+                "Set " +
+                (setIndex + 1) +
+                (reps == null ? ", not logged" : ", " + reps + " reps") +
+                (exercise.todayNext[setIndex] ? ", weight changes next time" : "")
               }
               onClick={() => actions.pickSet(id, setIndex)}
             >
               <small>
                 Set {setIndex + 1}
-                {exercise.todayWs[setIndex] ? " · " + exercise.todayWs[setIndex] : ""}
+                {setWeight(setIndex) ? " · " + setWeight(setIndex) : ""}
                 {exercise.todayNotes[setIndex] ? " ✎" : ""}
+                {exercise.todayNext[setIndex] ? " ↗" : ""}
               </small>
               <span className="num">{reps ?? previous?.r[setIndex] ?? "–"}</span>
             </button>
@@ -153,12 +161,24 @@ export function ExerciseCard({ exercise, pick }: { exercise: Exercise; pick: Pic
               step="any"
               min="0"
               defaultValue={ownWeight}
-              placeholder={exercise.todayWs[picked - 1] ?? exercise.weight}
+              placeholder={
+                exercise.setWeights[picked] ?? exercise.todayWs[picked - 1] ?? exercise.weight
+              }
               onFocus={selectAll}
               onBlur={(event) => {
                 if (event.currentTarget.value !== ownWeight)
                   actions.setSetWeight(id, picked, event.currentTarget.value);
               }}
+            />
+          </label>
+          <label className="setw">
+            Next time, set {picked + 1}
+            {nextWeight ? " → " + nextWeight : ""}
+            <input
+              type="text"
+              value={exercise.todayNext[picked] ?? ""}
+              placeholder="+2.5, −5 or 55"
+              onChange={(event) => actions.setNextChange(id, picked, event.target.value)} // saved while typing, like the note
             />
           </label>
           {count > 1 && (

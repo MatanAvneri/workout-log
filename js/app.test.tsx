@@ -175,3 +175,30 @@ test("Replace all workouts needs a second tap, and closing the sheet disarms it"
   button("Replace all workouts");
   assert.equal(store.getState().data.workouts[0].name, "Pull");
 });
+
+test("weights per set in the plan show on their sets", async () => {
+  await user.click(button(/^Row/));
+  await user.type(screen.getByLabelText(/Weight per set/), "50, 50, 40");
+  await user.click(button("Save exercise"));
+  assert.deepEqual(row().setWeights, [null, null, "40"]);
+  assert.match(sets(0)[2].textContent!, /Set 3 · 40/);
+  await user.click(button(/^Row/));
+  assert.equal((screen.getByLabelText(/Weight per set/) as HTMLInputElement).value, "50, 50, 40");
+});
+
+test("a change for next time shows its new weight, marks the set, and goes into the plan on Finish", async () => {
+  await user.click(card(0).getByRole("button", { name: "Set 1, not logged" }));
+  const next = screen.getByLabelText(/Next time, set 1/);
+  await user.type(next, "+2.5");
+  assert.equal(document.activeElement, next);
+  screen.getByText(/Next time, set 1 → 52\.5/);
+  await user.click(pad().getByRole("button", { name: "10" }));
+  await user.click(pad().getByRole("button", { name: "Done" }));
+  card(0).getByRole("button", { name: "Set 1, 10 reps, weight changes next time" });
+  assert.match(sets(0)[0].textContent!, /↗/);
+  await user.click(button(/^Finish workout/));
+  screen.getByRole("heading", { name: "Next time" });
+  screen.getByText("Set 1 → 52.5");
+  assert.deepEqual(row().setWeights, ["52.5"]);
+  assert.equal(row().weight, "50");
+});

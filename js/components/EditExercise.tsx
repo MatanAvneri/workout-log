@@ -1,6 +1,6 @@
 // Edit an exercise of the open workout, or add a new one.
 import { useApp, actions } from "../state";
-import { setsText } from "../model";
+import { setsText, planWeightOf } from "../model";
 import type { Exercise, ExerciseForm } from "../model";
 import type { Sheet as SheetState } from "../store";
 import { notesLine } from "../ui";
@@ -32,6 +32,7 @@ export function EditExercise() {
       "min",
       "max",
       "machines",
+      "setWeights",
     ] as const;
     const fields = Object.fromEntries(names.map((name) => [name, value(name)])) as Omit<
       ExerciseForm,
@@ -84,6 +85,21 @@ export function EditExercise() {
             <input type="number" name="max" inputMode="numeric" defaultValue={exercise.max} />
           </label>
         </div>
+        <label>
+          Weight per set (optional, for drop sets)
+          <input
+            type="text"
+            name="setWeights"
+            defaultValue={
+              exercise.setWeights.length
+                ? Array.from({ length: exercise.sets }, (_, setIndex) =>
+                    planWeightOf(exercise, setIndex),
+                  ).join(", ")
+                : ""
+            }
+            placeholder="50, 50, 40"
+          />
+        </label>
         <label>
           Rest between sets, in seconds (0 for no timer)
           <input type="number" name="rest" inputMode="numeric" defaultValue={exercise.rest} />

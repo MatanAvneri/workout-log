@@ -18,6 +18,7 @@ export interface Exercise {
   name: string;
   tag: Tag;
   weight: string;
+  setWeights: (string | null)[]; // the plan's weight per set where it differs (drop sets); null = weight
   step: number;
   sets: number;
   min: number;
@@ -27,6 +28,7 @@ export interface Exercise {
   today: (number | null)[];
   todayWs: (string | null)[];
   todayNotes: (string | null)[];
+  todayNext: (string | null)[]; // per set, the weight change for next time: "+2.5", "-5" or "55"
   todayW: string | null;
   todayN: number | null;
   todayM: string | null;
@@ -173,6 +175,9 @@ export function normEx(raw: any = {}): Exercise {
     name: String(raw.name || "Exercise"),
     tag: raw.tag === "warmup" || raw.tag === "optional" ? raw.tag : "",
     weight: String(raw.weight ?? ""),
+    setWeights: Array.isArray(raw.setWeights)
+      ? Array.from(raw.setWeights as unknown[], textOrNull).slice(0, 10)
+      : [],
     step: Number(raw.step) > 0 ? Number(raw.step) : 1,
     sets: clamp(parseInt(raw.sets, 10) || 3, 1, 10),
     min,
@@ -191,6 +196,9 @@ export function normEx(raw: any = {}): Exercise {
     todayNotes: Array.isArray(raw.todayNotes)
       ? Array.from(raw.todayNotes as unknown[], (note) => (note == null ? null : String(note)))
       : [], // note per set
+    todayNext: Array.isArray(raw.todayNext)
+      ? Array.from(raw.todayNext as unknown[], textOrNull)
+      : [],
     temp: !!raw.temp, // added for today only: dropped when the workout is finished
     skip: !!raw.skip, // skipped today: back in the workout once it is finished
   };
@@ -252,6 +260,7 @@ export function finish(state: State, workout: Workout) {
         ...more,
       });
     }
+    if (!exercise.temp) applyNext(exercise);
     exercise.today = [];
     exercise.todayWs = [];
     exercise.todayW = null;
@@ -259,6 +268,7 @@ export function finish(state: State, workout: Workout) {
     exercise.skip = false;
     exercise.todayM = null;
     exercise.todayNotes = [];
+    exercise.todayNext = [];
   }
   workout.exercises = workout.exercises.filter((exercise) => !exercise.temp);
   workout.started = null;
@@ -331,6 +341,14 @@ export function summary(workout: Workout) {
     items: done
       .map((exercise) => ({ n: exercise.name, text: progress(exercise) }))
       .filter((item): item is { n: string; text: string } => !!item.text),
+    next: workout.exercises
+      .filter((exercise) => !exercise.temp && nextWeights(exercise).size)
+      .map((exercise) => ({
+        n: exercise.name,
+        text: [...nextWeights(exercise)]
+          .map(([setIndex, weight]) => "Set " + (setIndex + 1) + " → " + weight)
+          .join(", "),
+      })),
   };
 }
 
@@ -385,17 +403,22 @@ export function logRep(
     fresh = reps != null && exercise.today[setIndex] == null;
   pad(exercise.today, total);
   pad(exercise.todayWs, total);
-  if (fresh && setIndex > 0 && exercise.todayWs[setIndex] == null)
-    exercise.todayWs[setIndex] = exercise.todayWs[setIndex - 1]; // drop sets: carry on at the set before's weight
+  const before = setIndex > 0 ? exercise.todayWs[setIndex - 1] : null;
+  if (fresh && exercise.todayWs[setIndex] == null)
+    exercise.todayWs[setIndex] =
+      exercise.setWeights[setIndex] ?? // the plan's weight for this set
+      (before !== exercise.setWeights[setIndex - 1] ? before : null); // drop sets: carry on at a weight changed today
   exercise.today[setIndex] = reps;
   if (reps == null) {
     exercise.todayWs[setIndex] = null;
     exercise.todayNotes[setIndex] = null;
+    exercise.todayNext[setIndex] = null;
   }
   if (exercise.today.every((count) => count == null)) {
     exercise.today = [];
     exercise.todayWs = [];
     exercise.todayNotes = [];
+    exercise.todayNext = [];
     exercise.todayW = null;
   } else if (exercise.todayW == null) exercise.todayW = exercise.weight;
   workout.started = tally(workout).done ? workout.started || now : null; // the workout's clock starts at its first set
@@ -414,7 +437,7 @@ export function logRep(
 export type ExerciseForm = Record<
   "name" | "tag" | "weight" | "step" | "rest" | "sets" | "min" | "max" | "machines",
   string
-> & { temp?: boolean };
+> & { setWeights?: string; temp?: boolean };
 
 /**
  * Save the Edit exercise sheet. original is the exercise being edited, or a new one's draft; fields are the form's values.
@@ -427,13 +450,19 @@ export function saveExercise(
   fields: ExerciseForm,
   { isNew = false, swap = null }: { isNew?: boolean; swap?: string | null } = {},
 ) {
-  const { temp, ...form } = fields; // temp only counts for a new exercise; an edited one stays as it was
+  const { temp, setWeights, ...form } = fields; // temp only counts for a new exercise; an edited one stays as it was
   const saved = normEx({
     ...original,
     ...form,
     name: form.name.trim() || "Exercise",
     weight: form.weight.trim(),
   });
+  if (setWeights != null)
+    saved.setWeights = setWeights.split(",").map((typed) => {
+      const text = typed.trim();
+      return text === "" ? null : num(text) != null ? fmt(num(text)!) : text;
+    });
+  tidyPlan(saved);
   if (isNew) {
     saved.temp = !!swap || !!temp;
     if (saved.temp) borrowHistory(state, saved);
@@ -441,6 +470,7 @@ export function saveExercise(
   saved.todayN = null; // a new plan count replaces today's
   saved.today = saved.today.slice(0, saved.sets);
   saved.todayWs = saved.todayWs.slice(0, saved.sets);
+  saved.todayNext = saved.todayNext.slice(0, saved.sets);
   const swapped = swap && workout.exercises.find((exercise) => exercise.id === swap);
   if (swapped) {
     swapped.skip = true;
@@ -459,11 +489,13 @@ export function removeSet(exercise: Exercise, setIndex: number) {
   exercise.today.splice(setIndex, 1);
   exercise.todayWs.splice(setIndex, 1);
   exercise.todayNotes.splice(setIndex, 1);
+  exercise.todayNext.splice(setIndex, 1);
   exercise.todayN = setCount(exercise) - 1;
   if (exercise.today.every((count) => count == null)) {
     exercise.today = [];
     exercise.todayWs = [];
     exercise.todayNotes = [];
+    exercise.todayNext = [];
     exercise.todayW = null;
   }
 }
@@ -564,3 +596,50 @@ export function syncAction({
 
 /** Dated copies past the newest `keep` (ids sort by date), to delete. */
 export const oldBackups = (ids: string[], keep = 30) => [...ids].sort().reverse().slice(keep);
+
+/** The weight set setIndex is planned at: its own plan weight, or the exercise's. */
+export const planWeightOf = (exercise: Exercise, setIndex: number) =>
+  exercise.setWeights[setIndex] ?? exercise.weight;
+
+/**
+ * The new plan weight of each set given a change for next time: "+2.5" or "-5" changes the weight the set
+ * was done at today, "55" sets it. Changes that can't be worked out (a text weight like "light") are left out.
+ */
+export function nextWeights(exercise: Exercise) {
+  const weights = new Map<number, string>();
+  exercise.todayNext.forEach((typed, setIndex) => {
+    if (setIndex >= exercise.sets || !typed?.trim()) return;
+    const text = typed.trim().replace("−", "-"),
+      change = text.match(/^([+-])\s*(\d+(?:[.,]\d+)?)/),
+      base = num(exercise.todayWs[setIndex] ?? planWeightOf(exercise, setIndex));
+    const weight = change
+      ? base == null
+        ? null
+        : base + (change[1] === "-" ? -1 : 1) * Number(change[2].replace(",", "."))
+      : num(text);
+    if (weight != null && weight >= 0) weights.set(setIndex, fmt(weight));
+  });
+  return weights;
+}
+
+/** Put today's changes for next time into the plan. */
+function applyNext(exercise: Exercise) {
+  const changes = nextWeights(exercise);
+  if (!changes.size) return;
+  exercise.setWeights = Array.from(
+    { length: exercise.sets },
+    (_, setIndex) => changes.get(setIndex) ?? exercise.setWeights[setIndex] ?? null,
+  );
+  tidyPlan(exercise);
+}
+
+/** Keep only the plan weights that differ from the exercise's; when every set has the same one, it becomes the exercise's weight. */
+function tidyPlan(exercise: Exercise) {
+  const weights = Array.from({ length: exercise.sets }, (_, setIndex) =>
+    planWeightOf(exercise, setIndex),
+  );
+  if (weights.every((weight) => weight === weights[0])) exercise.weight = weights[0];
+  exercise.setWeights = weights.map((weight) => (weight === exercise.weight ? null : weight));
+  while (exercise.setWeights.length && exercise.setWeights.at(-1) == null)
+    exercise.setWeights.pop();
+}
