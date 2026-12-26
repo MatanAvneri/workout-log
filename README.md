@@ -73,6 +73,10 @@ Shown under each exercise once every set is logged, or from the last session. Wa
 
 The + after the sets adds a set for today, and Remove set under the rep picker drops one; the plan keeps its set count. A set can be given its own weight under the rep picker (a drop set). The sets after it start from that weight. It is saved with the session and left out of the rule above.
 
+Drop sets can also be part of the plan: Edit exercise → **Weight per set**, like `50, 50, 40`. Each set starts at its weight, and the field is left empty when every set uses the exercise's weight.
+
+Under the rep picker, **Next time** takes a change for that set next session: `+2.5`, `-5`, or a weight like `55`. The set gets a ↗ and the field shows the weight it works out to. Finish workout puts it into the plan's weight for that set and lists it under "Next time" in the summary. When every set ends up at the same weight, that becomes the exercise's weight.
+
 ## During a workout
 
 - **Rep pad.** Tap a set and a pad of 1–40 opens at the bottom of the screen, within thumb reach. The target range is tinted, and last time's reps for that set are ringed. Logging a set moves on to the next empty one. Empty sets show last time's reps faintly.

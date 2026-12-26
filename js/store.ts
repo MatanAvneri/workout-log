@@ -16,6 +16,7 @@ import {
   pad,
   logRep,
   saveExercise,
+  planWeightOf,
 } from "./model";
 import type { State, Workout, Exercise, ExerciseForm } from "./model";
 import { parseImport, runImport, sessionForm, sessionFrom, replaceSession } from "./io";
@@ -189,14 +190,25 @@ export function createAppStore(initial: State, cloud = false) {
         exercise.todayNotes[setIndex] = text.trim() ? text : null; // as typed: a redraw mid-word must not eat the space; trimmed when saved
       });
     },
-    /** A different weight for one set (drop set); the exercise's own weight or "" means none. */
+    /** A different weight for one set (drop set); the set's planned weight or "" means none. */
     setSetWeight(id: string, setIndex: number, typed: string) {
       editExercise(id, (exercise) => {
         const text = typed.trim(),
           weight = num(text);
         pad(exercise.todayWs, setCount(exercise));
         exercise.todayWs[setIndex] =
-          text === "" || text === exercise.weight ? null : weight != null ? fmt(weight) : text;
+          text === "" || text === planWeightOf(exercise, setIndex)
+            ? null
+            : weight != null
+              ? fmt(weight)
+              : text;
+      });
+    },
+    /** The weight change for one set next time, as typed: "+2.5", "-5" or "55". Finishing puts it into the plan. */
+    setNextChange(id: string, setIndex: number, text: string) {
+      editExercise(id, (exercise) => {
+        pad(exercise.todayNext, setIndex + 1);
+        exercise.todayNext[setIndex] = text.trim() ? text : null;
       });
     },
     pickMachine(id: string, machine: string) {
